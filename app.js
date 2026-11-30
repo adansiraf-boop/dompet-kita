@@ -7,7 +7,7 @@ let PIN=LS.pin||'',NAME=LS.name||'',busy=0,f={};
 let D=JSON.parse(LS.cache||'null')||{pemasukan:[],pengeluaran:[],transfer:[],rekening:[],kategori:[]};
 D={tagihan:[],target:[],...D};
 let Q=JSON.parse(LS.queue||'[]');applyQ();
-const st={tab:'home',per:'bulan',from:'',to:'',trend:'harian',sub:'rek',q:'',fc:'',ff:'',ft:''};
+const st={tab:'home',per:'bulan',from:'',to:'',trend:'harian',sub:'rek',who:'',q:'',fc:'',ff:'',ft:''};
 const iso=d=>new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10);
 const today=()=>iso(new Date()),dt=s=>new Date(s+'T00:00');
 const addD=(s,n)=>{const d=dt(s);d.setDate(d.getDate()+n);return iso(d)};
@@ -42,31 +42,32 @@ function prevR(a,b){if(st.per=='bulan'){const d=dt(a);return[iso(new Date(d.getF
 
 /* ---------- API ---------- */
 const setSync=m=>$('#sync').textContent=m;
-async function api(action,data){busy++;syncLabel(action=='getAll'?'Menyinkronkan…':'Menyimpan…');
+async function api(action,data){busy++;syncLabel(action=='getAll'?'Menyinkronkan…':action=='getPhoto'?'Memuat foto…':'Menyimpan…');
  const ctl=new AbortController(),tm=setTimeout(()=>ctl.abort(),30000),fail=(m,r)=>Object.assign(new Error(m),{retry:r});
  try{let txt;
   try{const r=await fetch(API_URL,{method:'POST',body:JSON.stringify({pin:PIN,action,data}),signal:ctl.signal});txt=await r.text()}catch(e){throw fail(offMsg(),1)}
   let j;try{j=JSON.parse(txt)}catch(e){throw fail('Server sedang sibuk. Coba lagi sebentar lagi.',1)}
   if(!j.ok)throw fail(j.error,!!j.busy);
+  if(j.photo!==undefined){syncLabel();return j.photo}
   D={tagihan:[],target:[],...j.data};LS.cache=JSON.stringify(D);applyQ();syncLabel();return D
  }catch(e){syncLabel(e.retry?(navigator.onLine?'Gagal sinkron':'Offline'):undefined);throw e}
  finally{clearTimeout(tm);busy--}}
 async function load(){if(busy||API_URL.startsWith('GANTI'))return;
- try{await flush();await api('getAll');softRender()}
+ try{await flush();await api('getAll');softRender();askName()}
  catch(e){if(e.message=='PIN salah'){PIN='';delete LS.pin;showLogin();toast('PIN salah, coba lagi','err')}else if(!LS.cache)toast('Gagal memuat: '+e.message,'err')}}
 const sheetOpen=()=>$('#sheet').classList.contains('show');
 function softRender(){if(sheetOpen()||document.activeElement.matches('input,select'))return;render()}
 
 /* ---------- Tampilan ---------- */
 const views={home,hist,stat,acc};
-function render(){$('#eye').innerHTML=I[HID?'eyeoff':'eye'];$('#title').textContent={home:'Beranda',hist:'Riwayat',stat:'Statistik',acc:{rek:'Rekening',tag:'Tagihan',tgt:'Target'}[st.sub]}[st.tab];
+function render(){MULTI=users().length>1;$('#eye').innerHTML=I[HID?'eyeoff':'eye'];$('#title').textContent={home:'Beranda',hist:'Riwayat',stat:'Statistik',acc:{rek:'Rekening',tag:'Tagihan',tgt:'Target'}[st.sub]}[st.tab];
  document.querySelectorAll('.nav [data-v]').forEach(b=>b.classList.toggle('on',b.dataset.v==st.tab));
  $('#app').innerHTML=(!LS.cache&&!D.rekening.length&&PIN)?'<div class="sk"></div><div class="sk"></div><div class="sk"></div>':views[st.tab]()}
 function perBar(){const P=[['hari','Hari ini'],['minggu','Minggu ini'],['bulan','Bulan ini'],['custom','Kustom']];
  return `<div class="chips scroll">${P.map(p=>`<button class="chip ${st.per==p[0]?'on':''}" data-a="per" data-v="${p[0]}">${p[1]}</button>`).join('')}</div>`+
  (st.per=='custom'?`<div class="grid mb">${dateField('cf',st.from||today())}${dateField('ct',st.to||today())}</div>`:'')}
-function row(x,d){const tf=x.k=='tf',sub=[x.pending?'belum terkirim':'',tf?'':x.rekening,d?shortD(x.tanggal):'',x.catatan].filter(Boolean).map(esc).join(' · ');
- return `<div class="row" data-a="edit" data-k="${x.k}" data-id="${x.id}"><div class="ic ${x.k}">${I[x.k]}</div><div class="rm"><b>${tf?esc(x.dari)+' → '+esc(x.ke):esc(x.kategori)}</b><small>${sub||'&nbsp;'}</small></div><div class="am ${x.k}">${x.k=='out'?'−':x.k=='in'?'+':''}${rp(x.nominal)}</div></div>`}
+function row(x,d){const tf=x.k=='tf',sub=[x.pending?'belum terkirim':'',tf?'':x.rekening,MULTI&&who(x)?who(x):'',d?shortD(x.tanggal):'',x.catatan].filter(Boolean).map(esc).join(' · ');
+ return `<div class="row" data-a="edit" data-k="${x.k}" data-id="${x.id}"><div class="ic ${x.k}">${I[x.k]}</div><div class="rm"><b>${tf?esc(x.dari)+' → '+esc(x.ke):esc(x.kategori)}${x.foto||x.fotoData?I.cam:''}</b><small>${sub||'&nbsp;'}</small></div><div class="am ${x.k}">${x.k=='out'?'−':x.k=='in'?'+':''}${rp(x.nominal)}</div></div>`}
 function home(){const [a,b]=range(),m=bal(),tot=Object.values(m).reduce((s,v)=>s+v,0);
  const o=inR(D.pengeluaran,a,b),inc=sum(inR(D.pemasukan,a,b)),exp=sum(o);
  const [pa,pb]=prevR(a,b),pe=sum(inR(D.pengeluaran,pa,pb)),pi=sum(inR(D.pemasukan,pa,pb));
@@ -82,14 +83,14 @@ function home(){const [a,b]=range(),m=bal(),tot=Object.values(m).reduce((s,v)=>s
  <div class="row2"><span>Pemasukan vs periode lalu<small>${rp(pi)}</small></span>${chg(inc,pi,true)}</div></div>
  ${goalsHome()}<h3>Transaksi terbaru</h3>${rec.length?`<div class="list">${rec.map(x=>row(x,1)).join('')}</div>`:empty('Belum ada transaksi.<br>Tekan tombol + untuk mencatat.')}`}
 function histList(){const q=st.q.toLowerCase();
- const l=allTx().filter(x=>(!st.fc||x.kategori==st.fc)&&(!st.ff||x.tanggal>=st.ff)&&(!st.ft||x.tanggal<=st.ft)&&(!q||[x.kategori,x.catatan,x.rekening,x.dari,x.ke,x.nominal,x.oleh].join(' ').toLowerCase().includes(q)));
+ const l=allTx().filter(x=>(!st.who||(st.who=='-'?!who(x):sameU(x,st.who)))&&(!st.fo||x.foto||x.fotoData)&&(!st.fc||x.kategori==st.fc)&&(!st.ff||x.tanggal>=st.ff)&&(!st.ft||x.tanggal<=st.ft)&&(!q||[x.kategori,x.catatan,x.rekening,x.dari,x.ke,x.nominal,x.oleh].join(' ').toLowerCase().includes(q)));
  if(!l.length)return empty('Tidak ada transaksi yang cocok');
  let h='',last='';l.slice(0,100).forEach(x=>{if(x.tanggal!=last){if(last)h+='</div>';h+=`<div class="gh">${gl(x.tanggal)}</div><div class="list">`;last=x.tanggal}h+=row(x)});
  return h+'</div>'+(l.length>100?'<small class="note">Menampilkan 100 transaksi terbaru. Persempit filter untuk melihat lainnya.</small>':'')}
 function hist(){const all=[...new Set(D.kategori.map(c=>String(c.nama)))].sort((a,b)=>a.localeCompare(b,'id'));
  return `<input id="q" class="mb" placeholder="Cari catatan, kategori, rekening" value="${esc(st.q)}"><button type="button" class="dpb sel mb" data-a="pickcat">${esc(st.fc||'Semua kategori')}</button>
  <div class="grid mb"><div><label>Dari tanggal</label>${dateField('ff',st.ff,1)}</div><div><label>Sampai tanggal</label>${dateField('ft',st.ft,1)}</div></div>
- <button class="lnk mb" data-a="reset">Reset filter</button><div id="list">${histList()}</div>`}
+ ${users().length>1?`<div class="chips scroll">${[['','Semua'],...users().map(u=>[u,u])].map(p=>`<button class="chip ${st.who==p[0]?'on':''}" data-a="who" data-v="${esc(p[0])}">${esc(p[1])}</button>`).join('')}</div>`:''}<div class="foot"><button class="chip ${st.fo?'on':''}" data-a="fo">Hanya yang ada foto</button><button class="lnk" data-a="reset">Reset filter</button></div><div id="list">${histList()}</div>`}
 function trend(){let keys=[],lab=[];
  if(st.trend=='harian'){let [a,b]=range();if(b>today())b=today();if(b<a)b=a;let s=addD(b,-30);if(s<a)s=a;for(let d=s;d<=b;d=addD(d,1)){keys.push(d);lab.push(d.slice(8))}}
  else{const n=new Date();for(let i=5;i>=0;i--){const d=new Date(n.getFullYear(),n.getMonth()-i,1);keys.push(iso(d).slice(0,7));lab.push(d.toLocaleDateString('id-ID',{month:'short'}))}}
@@ -99,8 +100,8 @@ function trend(){let keys=[],lab=[];
  return `<svg viewBox="0 0 320 130" width="100%">${keys.map((k,i)=>{const x=i*w+w/2,hi=I[i]/mx*100,ho=O[i]/mx*100;
  return `<rect x="${x-bw-1}" y="${108-hi}" width="${bw}" height="${hi}" rx="3" fill="#10b981"/><rect x="${x+1}" y="${108-ho}" width="${bw}" height="${ho}" rx="3" fill="#f43f5e"/>`+(i%Math.ceil(keys.length/9)==0?`<text x="${x}" y="124">${lab[i]}</text>`:'')}).join('')}</svg>`}
 function stat(){const [a,b]=range(),o=inR(D.pengeluaran,a,b),g=grp(o),tot=sum(o);
- return perBar()+`<div class="card"><h3 style="margin-top:0">Pengeluaran per kategori</h3>${g.length?g.map(([k,x])=>`<div class="bar"><div><span>${esc(k)}</span><span>${rp(x)} · ${(x/tot*100).toFixed(0)}%</span></div><i style="width:${x/g[0][1]*100}%"></i></div>`).join(''):empty('Belum ada pengeluaran di periode ini')}</div>
- <div class="card"><h3 style="margin-top:0">Tren</h3><div class="chips">${['harian','bulanan'].map(t=>`<button class="chip ${st.trend==t?'on':''}" data-a="trend" data-v="${t}">${t=='harian'?'Harian':'Bulanan'}</button>`).join('')}</div>${trend()}<div class="leg"><span class="in">■ Pemasukan</span><span class="out">■ Pengeluaran</span></div></div>`}
+ return perBar()+`<div class="card"><h3 style="margin-top:0">Pengeluaran per kategori</h3><small class="hint">Ketuk kategori untuk melihat transaksinya</small>${g.length?g.map(([k,x])=>`<div class="bar tap" data-a="catdet" data-k="${esc(k)}"><div><span>${esc(k)}</span><span>${rp(x)} · ${(x/tot*100).toFixed(0)}%</span></div><i style="width:${x/g[0][1]*100}%"></i></div>`).join(''):empty('Belum ada pengeluaran di periode ini')}</div>
+ ${whoCard(a,b)}<div class="card"><h3 style="margin-top:0">Tren</h3><div class="chips">${['harian','bulanan'].map(t=>`<button class="chip ${st.trend==t?'on':''}" data-a="trend" data-v="${t}">${t=='harian'?'Harian':'Bulanan'}</button>`).join('')}</div>${trend()}<div class="leg"><span class="in">■ Pemasukan</span><span class="out">■ Pengeluaran</span></div></div>`}
 function acc(){return subBar()+(st.sub=='tag'?tagView():st.sub=='tgt'?tgtView():accRek())}
 function accRek(){const m=bal(),tot=Object.values(m).reduce((s,v)=>s+v,0),TL={auto:'Otomatis',light:'Terang',dark:'Gelap'};
  return `<div class="card hero"><small>Total semua rekening</small><b>${rp(tot)}</b></div>`+
@@ -119,10 +120,11 @@ function drawTx(){const k=f.k,kt=k=='tf'?[]:cats(k),names=D.rekening.map(a=>a.na
  const ch=(fl,l,sel)=>`<div class="chips">${l.map(n=>`<button class="chip ${sel==n?'on':''}" data-a="pick" data-f="${fl}" data-v="${esc(n)}">${esc(n)}</button>`).join('')}</div>`;
  $('#sheet').innerHTML=`<div class="back" data-a="close"></div><div class="pane"><div class="ph"><h2>${f.edit?'Ubah':'Tambah'} transaksi</h2><button class="x" data-a="close">✕</button></div>
  ${f.edit?'':`<div class="seg">${[['out','Pengeluaran'],['in','Pemasukan'],['tf','Transfer']].map(s=>`<button class="${k==s[0]?'on '+s[0]:''}" data-a="type" data-v="${s[0]}">${s[1]}</button>`).join('')}</div>`}
- <label>Nominal (Rp)</label><input id="nom" class="big" inputmode="numeric" placeholder="0" value="${f.nominal}" autocomplete="off">
+ ${f.edit&&f.oleh?`<small class="blk">Dicatat oleh ${esc(f.oleh)}</small>`:''}<label>Nominal (Rp)</label><input id="nom" class="big" inputmode="numeric" placeholder="0" value="${f.nominal}" autocomplete="off">
  ${names.length?'':`<div class="warn">Belum ada rekening. <button class="lnk" data-a="goacc">Tambah rekening dulu</button></div>`}
  ${k=='tf'?`<label>Dari rekening</label>${ch('dari',names,f.dari)}<label>Ke rekening</label>${ch('ke',names,f.ke)}`:`<label>Rekening</label>${ch('rekening',names,f.rekening)}<label>Kategori</label>${ch('kategori',kt,f.kategori)}`}
  <label>Tanggal</label>${dateField('tgl',f.tanggal)}<label>Catatan (opsional)</label><input id="cat" maxlength="120" value="${esc(f.catatan)}" placeholder="mis. makan siang">
+ ${k=='tf'?'':`<label>Foto nota (opsional)</label><div id="pvbox">${pvHTML()}</div><input type="file" id="pf" accept="image/*" capture="environment" hidden><input type="file" id="pg" accept="image/*" hidden>`}
  <button class="btn" id="sv" data-a="save">Simpan</button>${f.edit?'<button class="btn dng" data-a="del">Hapus transaksi</button>':''}</div>`;
  setTimeout(()=>{if(!f.edit&&!f.nominal&&$('#nom'))$('#nom').focus()},60)}
 const readF=()=>{f.nominal=$('#nom').value;f.tanggal=$('#tgl').value;f.catatan=$('#cat').value};
@@ -136,6 +138,7 @@ function saveTx(){readF();const n=parseInt(String(f.nominal).replace(/\D/g,''),1
  if(!f.tanggal)return bad('Tanggal wajib diisi');
  const row={id:f.id,tanggal:f.tanggal,nominal:n,catatan:f.catatan.trim(),oleh:f.oleh||NAME};
  Object.assign(row,f.k=='tf'?{dari:f.dari,ke:f.ke}:{rekening:f.rekening,kategori:f.kategori});
+ if(f.k!='tf'){row.foto=f.fotoHapus?'':(f.foto||'');if(f.fotoData)row.fotoData=f.fotoData}
  if(f.k!='tf')LS.lastAcc=f.rekening;
  if(!f.edit){f.id=f.id||uid();row.id=f.id;row.neu=1}
  run(async()=>{try{await api('save',{t:f.k,row});if(f.bill)await api('payBill',{id:f.bill,periode:ym()})}catch(e){if(!e.retry||f.edit)throw e;Q.push({t:f.k,row,bill:f.bill,per:ym()});saveQ();applyQ();syncLabel();throw{queued:1}}},f.edit?'Perubahan disimpan':'Transaksi tersimpan')}
@@ -205,7 +208,7 @@ function exportPDF(a,b){if(!a||!b)return toast('Isi rentang tanggal','err');cons
 
 /* ---------- Antrean offline, dialog, kalender, pilihan ---------- */
 const uid=()=>Math.random().toString(36).slice(2,10);
-const saveQ=()=>{LS.queue=JSON.stringify(Q)};
+const saveQ=()=>{try{LS.queue=JSON.stringify(Q)}catch(e){Q.pop();throw new Error('Penyimpanan HP penuh. Sambungkan internet lalu simpan lagi.')}};
 const offMsg=()=>navigator.onLine?'Server sedang sibuk atau koneksi lambat. Coba lagi sebentar lagi.':'Tidak ada koneksi internet.';
 function syncLabel(m){$('#sync').textContent=m!==undefined?m:(Q.length?`${Q.length} menunggu kirim`:'')}
 function applyQ(){Q.forEach(q=>{const a=q.t=='in'?D.pemasukan:q.t=='out'?D.pengeluaran:D.transfer;if(!a.some(x=>String(x.id)==String(q.row.id)))a.push({...q.row,pending:true,dibuat:new Date().toISOString()})})}
@@ -233,6 +236,36 @@ function drawDP(){const{y,m,id,clr}=DP,sel=$('#'+id).value,t=today(),first=(new 
 function setDate(v){const el=$('#'+DP.id),b=document.querySelector(`[data-t="${DP.id}"]`);el.value=v;if(b){b.textContent=v?fmtD(v):'Pilih tanggal';b.classList.toggle('ph',!v)}
  $('#ov').classList.remove('show');el.dispatchEvent(new Event('change',{bubbles:true}))}
 
+/* ---------- Foto nota ---------- */
+I.cam=sv('<path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/>');
+const PH={};
+function enc(img,max,q){const k=Math.min(1,max/Math.max(img.naturalWidth,img.naturalHeight)),w=Math.round(img.naturalWidth*k),h=Math.round(img.naturalHeight*k),c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,w,h);x.drawImage(img,0,0,w,h);return c.toDataURL('image/jpeg',q)}
+function compress(file){return new Promise((res,rej)=>{const u=URL.createObjectURL(file),img=new Image();
+ img.onload=()=>{URL.revokeObjectURL(u);let o;for(const[m,q]of[[1280,.72],[1280,.6],[1024,.6],[900,.5]]){o=enc(img,m,q);if(o.length*.75<=250000)break}res(o)};
+ img.onerror=()=>{URL.revokeObjectURL(u);rej(new Error('File bukan gambar yang valid'))};img.src=u})}
+function pvHTML(){const has=f.fotoData||(f.foto&&!f.fotoHapus);
+ if(!has)return `<div class="grid"><button type="button" class="btn ghost sm" data-a="photo" data-v="pf">Ambil foto</button><button type="button" class="btn ghost sm" data-a="photo" data-v="pg">Pilih dari galeri</button></div>`;
+ return `<div class="pv">${f.fotoData?`<img src="${f.fotoData}" data-a="seephoto" alt="Foto nota">`:`<div class="pvph" data-a="seephoto">${I.cam}<span>Lihat foto nota</span></div>`}<div class="pvb"><small>${f.fotoData?`Foto baru · ${Math.round(f.fotoData.length*.75/1024)} KB`:'Foto tersimpan'}</small><div><button type="button" class="lnk" data-a="photo" data-v="pg">Ganti</button><button type="button" class="lnk out" data-a="rmphoto">Hapus</button></div></div></div>`}
+async function pickPhoto(el){const file=el.files&&el.files[0];el.value='';if(!file)return;const box=$('#pvbox');if(box)box.innerHTML='<small>Memproses foto…</small>';
+ try{f.fotoData=await compress(file);f.fotoHapus=0}catch(e){toast('Gagal memproses foto: '+e.message,'err')}
+ if($('#pvbox'))$('#pvbox').innerHTML=pvHTML()}
+function lightbox(src){$('#ov').innerHTML=`<div class="back" data-a="ovx"></div><div class="lb"><img src="${src}" alt="Foto nota"><button class="x" data-a="ovx">✕</button></div>`;$('#ov').classList.add('show')}
+async function showPhoto(){if(f.fotoData)return lightbox(f.fotoData);if(PH[f.foto])return lightbox(PH[f.foto]);
+ toast('Memuat foto…','ok');try{PH[f.foto]=await api('getPhoto',{id:f.foto});lightbox(PH[f.foto])}catch(e){toast('Gagal memuat foto: '+e.message,'err')}}
+
+/* ---------- Siapa yang mencatat ---------- */
+let MULTI=false;
+const who=x=>String(x.oleh||'').trim();
+const sameU=(x,n)=>who(x).toLowerCase()==String(n).toLowerCase();
+function users(){const m={};[...D.pemasukan,...D.pengeluaran,...D.transfer].forEach(x=>{const n=who(x);if(n&&!m[n.toLowerCase()])m[n.toLowerCase()]=n});return Object.values(m)}
+function whoCard(a,b){const U=users();if(U.length<2)return '';
+ const E=inR(D.pengeluaran,a,b),I2=inR(D.pemasukan,a,b),P=U.map(n=>({n,k:n,e:E.filter(x=>sameU(x,n)),i:I2.filter(x=>sameU(x,n))}));
+ const be=E.filter(x=>!who(x)),bi=I2.filter(x=>!who(x));if(be.length||bi.length)P.push({n:'Tanpa nama',k:'-',e:be,i:bi});
+ const te=sum(E)||1;
+ return `<div class="card"><h3 style="margin-top:0">Pencatat transaksi</h3><small class="hint">Ketuk nama untuk melihat transaksinya</small>${P.map(p=>`<div class="bar tap" data-a="whogo" data-v="${esc(p.k)}"><div><span>${esc(p.n)}</span><span>${rp(sum(p.e))}</span></div><i style="width:${sum(p.e)/te*100}%"></i><small>${p.e.length} pengeluaran · ${p.i.length} pemasukan (${rp(sum(p.i))})</small></div>`).join('')}</div>`}
+function askName(){if(NAME||askName.d)return;askName.d=1;
+ dlg({t:'Siapa namamu?',m:'Nama ini tercatat di setiap transaksi yang kamu buat, supaya terlihat siapa yang mencatat.',input:1,ok:'Simpan'}).then(n=>{if(n&&n!==true&&String(n).trim()){NAME=String(n).trim();LS.name=NAME;render()}})}
+
 /* ---------- Event ---------- */
 function toast(m,t){const e=$('#toast');e.textContent=(t=='ok'?'✓ ':'⚠ ')+m;e.className='show '+t;clearTimeout(toast.t);toast.t=setTimeout(()=>e.className='',3000)}
 const showLogin=()=>$('#login').classList.remove('hide');
@@ -240,7 +273,7 @@ const mq=matchMedia('(prefers-color-scheme:dark)');
 function theme(){const t=LS.theme||'auto';document.documentElement.dataset.theme=t=='auto'?(mq.matches?'dark':'light'):t;
  document.querySelector('meta[name=theme-color]').content=getComputedStyle(document.documentElement).getPropertyValue('--bg').trim()}
 mq.onchange=theme;
-const A={eye:()=>{HID=!HID;LS.hide=HID?'1':'0';render()},reset:()=>{st.q=st.fc=st.ff=st.ft='';render()},tab:d=>{st.tab=d.v;render();scrollTo(0,0)},per:d=>{st.per=d.v;render()},trend:d=>{st.trend=d.v;render()},
+const A={eye:()=>{HID=!HID;LS.hide=HID?'1':'0';render()},reset:()=>{st.q=st.fc=st.ff=st.ft='';st.fo=0;st.who='';render()},tab:d=>{st.tab=d.v;render();scrollTo(0,0)},per:d=>{st.per=d.v;render()},trend:d=>{st.trend=d.v;render()},
  fab:()=>openTx('out'),tf:()=>openTx('tf'),edit:d=>openTx(d.k,d.id),close,save:saveTx,saveacc:saveAcc,delacc:delAcc,
  type:d=>{readF();f.k=d.v;f.kategori='';drawTx()},
  pick:(d,el)=>{f[d.f]=d.v;el.parentElement.querySelectorAll('.chip').forEach(c=>c.classList.remove('on'));el.classList.add('on')},
@@ -249,7 +282,7 @@ const A={eye:()=>{HID=!HID;LS.hide=HID?'1':'0';render()},reset:()=>{st.q=st.fc=s
  theme:()=>{const T=['auto','light','dark'];LS.theme=T[(T.indexOf(LS.theme||'auto')+1)%3];theme();render()},
  name:()=>dlg({t:'Nama pengguna',m:'Tampil di kolom "Oleh" pada setiap transaksi.',input:1,val:NAME,ok:'Simpan'}).then(n=>{if(n!==null&&n!==true){NAME=String(n).trim();LS.name=NAME;render()}}),
  logout:()=>ask('Keluar dari aplikasi?',Q.length?`Ada ${Q.length} transaksi yang belum terkirim dan akan hilang.`:'Kamu perlu memasukkan PIN lagi untuk masuk.','Keluar',1).then(ok=>{if(ok){delete LS.pin;delete LS.cache;delete LS.queue;location.reload()}}),
- login:()=>{const p=$('#pin').value.trim();if(!p)return toast('PIN wajib diisi','err');if(API_URL.startsWith('GANTI'))return toast('URL Web App belum diisi di app.js','err');
+ login:()=>{const p=$('#pin').value.trim();if(!p)return toast('PIN wajib diisi','err');if(!$('#nm').value.trim())return toast('Nama wajib diisi agar tahu siapa yang mencatat','err');if(API_URL.startsWith('GANTI'))return toast('URL Web App belum diisi di app.js','err');
   PIN=p;NAME=$('#nm').value.trim();LS.pin=PIN;LS.name=NAME;$('#login').classList.add('hide');render();load()}};
 Object.assign(A,{sub:d=>{st.sub=d.v;render()},addbill:()=>openBill(),editbill:d=>openBill(d.id),paybill:d=>openPay(d.id),savebill:submitBill,
  billpaid:()=>run(()=>api('payBill',{id:f.id,periode:f.paid?'':ym()}),f.paid?'Tanda lunas dibatalkan':'Ditandai sudah dibayar'),
@@ -262,6 +295,11 @@ Object.assign(A,{sub:d=>{st.sub=d.v;render()},addbill:()=>openBill(),editbill:d=
 Object.assign(A,{ovx:()=>ovDone(null),ovok:()=>ovDone($('#dli')?$('#dli').value:true),ovpick:d=>{$('#ov').classList.remove('show');OVP&&OVP(PL[d.i][0])},
  pickdate:d=>openDP(d.t,d.c),dpset:d=>setDate(d.v),dpnav:d=>{DP.m+=+d.v;if(DP.m<0){DP.m=11;DP.y--}if(DP.m>11){DP.m=0;DP.y++}drawDP()},
  pickcat:()=>{const all=[...new Set(D.kategori.map(c=>String(c.nama)))].sort((a,b)=>a.localeCompare(b,'id'));openPick('Pilih kategori',[['','Semua kategori'],...all.map(c=>[c,c])],st.fc,v=>{st.fc=v;render()})}});
+Object.assign(A,{photo:d=>$('#'+d.v).click(),rmphoto:()=>{f.fotoData='';if(f.foto)f.fotoHapus=1;$('#pvbox').innerHTML=pvHTML()},seephoto:showPhoto,fo:()=>{st.fo=!st.fo;render()}});
+document.addEventListener('change',e=>{if(e.target.id=='pf'||e.target.id=='pg')pickPhoto(e.target)});
+Object.assign(A,{catdet:d=>{const [a,b]=range(),l=allTx().filter(x=>x.k=='out'&&x.kategori==d.k&&x.tanggal>=a&&x.tanggal<=b),tot=sum(l);
+ pane(esc(d.k),`<small class="blk mb">${fmtD(a)} – ${fmtD(b)} · ${l.length} transaksi · <b style="color:var(--t)">${rp(tot)}</b></small>${l.length?`<div class="list">${l.slice(0,200).map(x=>row(x,1)).join('')}</div>`:empty('Tidak ada transaksi')}`)}});
+Object.assign(A,{who:d=>{st.who=d.v;render()},whogo:d=>{const[a,b]=range();Object.assign(st,{who:d.v,fc:'',fo:0,q:'',ff:a,ft:b,tab:'hist'});render();scrollTo(0,0)}});
 document.addEventListener('click',e=>{const a=e.target.closest('[data-a]');if(a)A[a.dataset.a]?.(a.dataset,a)});
 document.addEventListener('input',e=>{const t=e.target;
  if(t.matches('#nom,#as,.fmt')){const d=t.value.replace(/\D/g,'');t.value=d?Number(d).toLocaleString('id-ID'):''}
