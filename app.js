@@ -1,6 +1,6 @@
 'use strict';
 /* ====== PENGATURAN: tempel URL Web App dari Apps Script di sini ====== */
-const API_URL='https://script.google.com/macros/s/AKfycbwfKtxYr-2_z4qRWIfgiCyMv_xPDsTbwZla43tv8XgPcdb99KHA4bvzwZFY7BgxsKn5/exec';
+const API_URL='GANTI_DENGAN_URL_WEB_APP';
 /* ===================================================================== */
 const $=s=>document.querySelector(s),LS=localStorage;
 let PIN=LS.pin||'',NAME=LS.name||'',busy=0,f={};
@@ -101,7 +101,7 @@ function trend(){let keys=[],lab=[];
  return `<rect x="${x-bw-1}" y="${108-hi}" width="${bw}" height="${hi}" rx="3" fill="#10b981"/><rect x="${x+1}" y="${108-ho}" width="${bw}" height="${ho}" rx="3" fill="#f43f5e"/>`+(i%Math.ceil(keys.length/9)==0?`<text x="${x}" y="124">${lab[i]}</text>`:'')}).join('')}</svg>`}
 function stat(){const [a,b]=range(),o=inR(D.pengeluaran,a,b),g=grp(o),tot=sum(o);
  return perBar()+`<div class="card"><h3 style="margin-top:0">Pengeluaran per kategori</h3><small class="hint">Ketuk kategori untuk melihat transaksinya</small>${g.length?g.map(([k,x])=>`<div class="bar tap" data-a="catdet" data-k="${esc(k)}"><div><span>${esc(k)}</span><span>${rp(x)} · ${(x/tot*100).toFixed(0)}%</span></div><i style="width:${x/g[0][1]*100}%"></i></div>`).join(''):empty('Belum ada pengeluaran di periode ini')}</div>
- ${whoCard(a,b)}<div class="card"><h3 style="margin-top:0">Tren</h3><div class="chips">${['harian','bulanan'].map(t=>`<button class="chip ${st.trend==t?'on':''}" data-a="trend" data-v="${t}">${t=='harian'?'Harian':'Bulanan'}</button>`).join('')}</div>${trend()}<div class="leg"><span class="in">■ Pemasukan</span><span class="out">■ Pengeluaran</span></div></div>`}
+ <div class="card"><h3 style="margin-top:0">Tren</h3><div class="chips">${['harian','bulanan'].map(t=>`<button class="chip ${st.trend==t?'on':''}" data-a="trend" data-v="${t}">${t=='harian'?'Harian':'Bulanan'}</button>`).join('')}</div>${trend()}<div class="leg"><span class="in">■ Pemasukan</span><span class="out">■ Pengeluaran</span></div></div>`}
 function acc(){return subBar()+(st.sub=='tag'?tagView():st.sub=='tgt'?tgtView():accRek())}
 function accRek(){const m=bal(),tot=Object.values(m).reduce((s,v)=>s+v,0),TL={auto:'Otomatis',light:'Terang',dark:'Gelap'};
  return `<div class="card hero"><small>Total semua rekening</small><b>${rp(tot)}</b></div>`+
@@ -258,11 +258,6 @@ let MULTI=false;
 const who=x=>String(x.oleh||'').trim();
 const sameU=(x,n)=>who(x).toLowerCase()==String(n).toLowerCase();
 function users(){const m={};[...D.pemasukan,...D.pengeluaran,...D.transfer].forEach(x=>{const n=who(x);if(n&&!m[n.toLowerCase()])m[n.toLowerCase()]=n});return Object.values(m)}
-function whoCard(a,b){const U=users();if(U.length<2)return '';
- const E=inR(D.pengeluaran,a,b),I2=inR(D.pemasukan,a,b),P=U.map(n=>({n,k:n,e:E.filter(x=>sameU(x,n)),i:I2.filter(x=>sameU(x,n))}));
- const be=E.filter(x=>!who(x)),bi=I2.filter(x=>!who(x));if(be.length||bi.length)P.push({n:'Tanpa nama',k:'-',e:be,i:bi});
- const te=sum(E)||1;
- return `<div class="card"><h3 style="margin-top:0">Pencatat transaksi</h3><small class="hint">Ketuk nama untuk melihat transaksinya</small>${P.map(p=>`<div class="bar tap" data-a="whogo" data-v="${esc(p.k)}"><div><span>${esc(p.n)}</span><span>${rp(sum(p.e))}</span></div><i style="width:${sum(p.e)/te*100}%"></i><small>${p.e.length} pengeluaran · ${p.i.length} pemasukan (${rp(sum(p.i))})</small></div>`).join('')}</div>`}
 function askName(){if(NAME||askName.d)return;askName.d=1;
  dlg({t:'Siapa namamu?',m:'Nama ini tercatat di setiap transaksi yang kamu buat, supaya terlihat siapa yang mencatat.',input:1,ok:'Simpan'}).then(n=>{if(n&&n!==true&&String(n).trim()){NAME=String(n).trim();LS.name=NAME;render()}})}
 
@@ -299,7 +294,7 @@ Object.assign(A,{photo:d=>$('#'+d.v).click(),rmphoto:()=>{f.fotoData='';if(f.fot
 document.addEventListener('change',e=>{if(e.target.id=='pf'||e.target.id=='pg')pickPhoto(e.target)});
 Object.assign(A,{catdet:d=>{const [a,b]=range(),l=allTx().filter(x=>x.k=='out'&&x.kategori==d.k&&x.tanggal>=a&&x.tanggal<=b),tot=sum(l);
  pane(esc(d.k),`<small class="blk mb">${fmtD(a)} – ${fmtD(b)} · ${l.length} transaksi · <b style="color:var(--t)">${rp(tot)}</b></small>${l.length?`<div class="list">${l.slice(0,200).map(x=>row(x,1)).join('')}</div>`:empty('Tidak ada transaksi')}`)}});
-Object.assign(A,{who:d=>{st.who=d.v;render()},whogo:d=>{const[a,b]=range();Object.assign(st,{who:d.v,fc:'',fo:0,q:'',ff:a,ft:b,tab:'hist'});render();scrollTo(0,0)}});
+Object.assign(A,{who:d=>{st.who=d.v;render()}});
 document.addEventListener('click',e=>{const a=e.target.closest('[data-a]');if(a)A[a.dataset.a]?.(a.dataset,a)});
 document.addEventListener('input',e=>{const t=e.target;
  if(t.matches('#nom,#as,.fmt')){const d=t.value.replace(/\D/g,'');t.value=d?Number(d).toLocaleString('id-ID'):''}
