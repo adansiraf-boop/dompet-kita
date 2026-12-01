@@ -43,10 +43,10 @@ function prevR(a,b){if(st.per=='bulan'){const d=dt(a);return[iso(new Date(d.getF
 /* ---------- API ---------- */
 const setSync=m=>$('#sync').textContent=m;
 async function api(action,data){busy++;syncLabel(action=='getAll'?'Menyinkronkan…':action=='getPhoto'?'Memuat foto…':'Menyimpan…');
- const ctl=new AbortController(),tm=setTimeout(()=>ctl.abort(),30000),fail=(m,r)=>Object.assign(new Error(m),{retry:r});
+ const ctl=new AbortController(),tm=setTimeout(()=>ctl.abort(),45000),fail=(m,r,dt)=>Object.assign(new Error(m),{retry:r,detail:dt});
  try{let txt;
-  try{const r=await fetch(API_URL,{method:'POST',body:JSON.stringify({pin:PIN,action,data}),signal:ctl.signal});txt=await r.text()}catch(e){throw fail(offMsg(),1)}
-  let j;try{j=JSON.parse(txt)}catch(e){throw fail('Server sedang sibuk. Coba lagi sebentar lagi.',1)}
+  try{const r=await fetch(API_URL,{method:'POST',body:JSON.stringify({pin:PIN,action,data}),signal:ctl.signal});txt=await r.text()}catch(e){throw fail(offMsg(),1,e.name+': '+e.message)}
+  let j;try{j=JSON.parse(txt)}catch(e){throw fail('Server sedang sibuk. Coba lagi sebentar lagi.',1,String(txt).replace(/<[^>]*>/g,' ').replace(/\s+/g,' ').trim().slice(0,140))}
   if(!j.ok)throw fail(j.error,!!j.busy);
   if(j.photo!==undefined){syncLabel();return j.photo}
   D={tagihan:[],target:[],...j.data};LS.cache=JSON.stringify(D);applyQ();syncLabel();return D
@@ -130,7 +130,7 @@ function drawTx(){const k=f.k,kt=k=='tf'?[]:cats(k),names=D.rekening.map(a=>a.na
 const readF=()=>{f.nominal=$('#nom').value;f.tanggal=$('#tgl').value;f.catatan=$('#cat').value};
 const close=()=>$('#sheet').classList.remove('show');
 async function run(fn,ok){const bs=document.querySelectorAll('.pane .btn');bs.forEach(b=>b.disabled=true);const sv=$('#sv');if(sv)sv.textContent='Menyimpan…';
- try{await fn();close();toast(ok,'ok');render()}catch(e){if(e.queued){close();toast('Tersimpan di HP, akan dikirim otomatis saat tersambung','ok');render();return}toast('Gagal: '+e.message,'err');bs.forEach(b=>b.disabled=false);if(sv)sv.textContent='Simpan'}}
+ try{await fn();close();toast(ok,'ok');render()}catch(e){if(e.queued){close();toast('Belum terkirim ('+e.why+'). Tersimpan di HP dan dikirim otomatis nanti.','ok');render();return}toast('Gagal: '+e.message,'err');bs.forEach(b=>b.disabled=false);if(sv)sv.textContent='Simpan'}}
 function saveTx(){readF();const n=parseInt(String(f.nominal).replace(/\D/g,''),10)||0,bad=m=>toast(m,'err');
  if(n<=0){const e=$('#nom');e.classList.add('shake');setTimeout(()=>e.classList.remove('shake'),400);return bad('Nominal wajib diisi dan harus lebih dari 0')}
  if(f.k=='tf'){if(!f.dari||!f.ke)return bad('Pilih rekening asal dan tujuan');if(f.dari==f.ke)return bad('Rekening asal dan tujuan harus berbeda')}
@@ -141,7 +141,7 @@ function saveTx(){readF();const n=parseInt(String(f.nominal).replace(/\D/g,''),1
  if(f.k!='tf'){row.foto=f.fotoHapus?'':(f.foto||'');if(f.fotoData)row.fotoData=f.fotoData}
  if(f.k!='tf')LS.lastAcc=f.rekening;
  if(!f.edit){f.id=f.id||uid();row.id=f.id;row.neu=1}
- run(async()=>{try{await api('save',{t:f.k,row});if(f.bill)await api('payBill',{id:f.bill,periode:ym()})}catch(e){if(!e.retry||f.edit)throw e;Q.push({t:f.k,row,bill:f.bill,per:ym()});saveQ();applyQ();syncLabel();throw{queued:1}}},f.edit?'Perubahan disimpan':'Transaksi tersimpan')}
+ run(async()=>{try{await api('save',{t:f.k,row});if(f.bill)await api('payBill',{id:f.bill,periode:ym()})}catch(e){if(!e.retry||f.edit)throw e;LS.lastErr=e.message+(e.detail?' — '+e.detail:'');Q.push({t:f.k,row,bill:f.bill,per:ym()});saveQ();applyQ();syncLabel();throw{queued:1,why:e.message}}},f.edit?'Perubahan disimpan':'Transaksi tersimpan')}
 /* ---------- Form rekening ---------- */
 function openAcc(id){const a=D.rekening.find(r=>String(r.id)==String(id))||{};
  f={id:a.id,nama:a.nama||'',sa:a.saldoawal?Number(a.saldoawal).toLocaleString('id-ID'):''};
@@ -207,20 +207,21 @@ function exportPDF(a,b){if(!a||!b)return toast('Isi rentang tanggal','err');cons
  <h3>Daftar transaksi (${rows.length})</h3><table><tr><th>Tanggal</th><th>Jenis</th><th>Rekening</th><th>Kategori</th><th class="r">Nominal</th></tr>${rows.slice().reverse().map(x=>`<tr><td>${x.tanggal}</td><td>${NM[x.k]}</td><td>${esc(x.k=='tf'?x.dari+' → '+x.ke:x.rekening)}</td><td>${esc(x.kategori||'')}${x.catatan?'<br><small>'+esc(x.catatan)+'</small>':''}</td><td class="r">${rpx(x.nominal)}</td></tr>`).join('')}</table><script>setTimeout(()=>print(),400)<\/script>`);w.document.close()}
 
 /* ---------- Antrean offline, dialog, kalender, pilihan ---------- */
-const uid=()=>Math.random().toString(36).slice(2,10);
+const uid=()=>'x'+Math.random().toString(36).slice(2,9);
 const saveQ=()=>{try{LS.queue=JSON.stringify(Q)}catch(e){Q.pop();throw new Error('Penyimpanan HP penuh. Sambungkan internet lalu simpan lagi.')}};
 const offMsg=()=>navigator.onLine?'Server sedang sibuk atau koneksi lambat. Coba lagi sebentar lagi.':'Tidak ada koneksi internet.';
-function syncLabel(m){$('#sync').textContent=m!==undefined?m:(Q.length?`${Q.length} menunggu kirim`:'')}
+function syncLabel(m){const e=$('#sync');e.textContent=m!==undefined?m:(Q.length?`${Q.length} menunggu kirim`:'');e.classList.toggle('tap',!!Q.length)}
 function applyQ(){Q.forEach(q=>{const a=q.t=='in'?D.pemasukan:q.t=='out'?D.pengeluaran:D.transfer;if(!a.some(x=>String(x.id)==String(q.row.id)))a.push({...q.row,pending:true,dibuat:new Date().toISOString()})})}
-async function flush(){if(!Q.length||busy||!navigator.onLine)return;
+async function flush(manual){if(!Q.length||busy)return;
+ if(!manual&&Date.now()-(flush.t||0)<15000)return;flush.t=Date.now();
  while(Q.length){const q=Q[0];
-  try{await api('save',{t:q.t,row:q.row});if(q.bill)await api('payBill',{id:q.bill,periode:q.per})}
-  catch(e){if(e.retry||e.message=='PIN salah')break;toast('Transaksi offline ditolak server: '+e.message,'err')}
+  try{await api('save',{t:q.t,row:q.row});if(q.bill)await api('payBill',{id:q.bill,periode:q.per});delete LS.lastErr}
+  catch(e){LS.lastErr=(e.message||'')+(e.detail?' — '+e.detail:'')+' ('+new Date().toLocaleTimeString('id-ID')+')';if(e.retry||e.message=='PIN salah')break;toast('Transaksi ditolak server: '+e.message,'err')}
   Q.shift();saveQ()}
  syncLabel()}
 let OVR=null,OVP=null,PL=[],DP=null;
 function dlg(o){return new Promise(res=>{OVR=res;
- $('#ov').innerHTML=`<div class="back" data-a="ovx"></div><div class="pane dpane"><h2>${o.t}</h2>${o.m?`<p class="dm">${o.m}</p>`:''}${o.input?`<input id="dli" class="${o.num?'fmt':''}" ${o.num?'inputmode="numeric"':''} value="${esc(o.val||'')}" placeholder="${esc(o.ph||'')}">`:''}<div class="dbt"><button class="btn ghost" data-a="ovx">Batal</button><button class="btn ${o.danger?'dng':''}" data-a="ovok">${o.ok||'OK'}</button></div></div>`;
+ $('#ov').innerHTML=`<div class="back" data-a="ovx"></div><div class="pane dpane"><h2>${o.t}</h2>${o.m?`<p class="dm">${o.m}</p>`:''}${o.input?`<input id="dli" class="${o.num?'fmt':''}" ${o.num?'inputmode="numeric"':''} value="${esc(o.val||'')}" placeholder="${esc(o.ph||'')}">`:''}<div class="dbt"><button class="btn ghost" data-a="ovx">Batal</button><button class="btn ${o.danger?'dng':''}" data-a="ovok">${o.ok||'OK'}</button></div>${o.alt?`<button class="lnk out" style="margin:14px auto 0" data-a="ovalt">${o.alt}</button>`:''}</div>`;
  $('#ov').classList.add('show');if(o.input)setTimeout(()=>$('#dli').focus(),60)})}
 const ask=(t,m,ok,danger)=>dlg({t,m,ok,danger}).then(v=>!!v);
 function ovDone(v){$('#ov').classList.remove('show');const r=OVR;OVR=null;if(r)r(v)}
@@ -295,6 +296,10 @@ document.addEventListener('change',e=>{if(e.target.id=='pf'||e.target.id=='pg')p
 Object.assign(A,{catdet:d=>{const [a,b]=range(),l=allTx().filter(x=>x.k=='out'&&x.kategori==d.k&&x.tanggal>=a&&x.tanggal<=b),tot=sum(l);
  pane(esc(d.k),`<small class="blk mb">${fmtD(a)} – ${fmtD(b)} · ${l.length} transaksi · <b style="color:var(--t)">${rp(tot)}</b></small>${l.length?`<div class="list">${l.slice(0,200).map(x=>row(x,1)).join('')}</div>`:empty('Tidak ada transaksi')}`)}});
 Object.assign(A,{who:d=>{st.who=d.v;render()}});
+Object.assign(A,{ovalt:()=>ovDone('alt'),syncinfo:()=>{if(!Q.length&&!LS.lastErr)return;
+ dlg({t:Q.length?`${Q.length} transaksi belum terkirim`:'Info sinkron',m:`Penyebab terakhir:<br><b style="color:var(--t)">${esc(LS.lastErr||'belum ada percobaan')}</b><br><br>Aplikasi mencoba mengirim ulang otomatis. Kamu juga bisa mengirim sekarang.`,ok:'Kirim ulang',alt:Q.length?'Hapus antrean':''}).then(async v=>{
+  if(v==='alt'){if(await ask('Hapus antrean?',`${Q.length} transaksi yang belum terkirim akan dihapus dari HP ini dan tidak masuk ke spreadsheet.`,'Hapus',1)){Q=[];saveQ();['pemasukan','pengeluaran','transfer'].forEach(k=>D[k]=D[k].filter(x=>!x.pending));syncLabel();render()}}
+  else if(v){toast('Mengirim…','ok');await flush(1);await load();toast(Q.length?'Masih gagal: '+(LS.lastErr||''):'Semua transaksi terkirim',Q.length?'err':'ok');render()}})}});
 document.addEventListener('click',e=>{const a=e.target.closest('[data-a]');if(a)A[a.dataset.a]?.(a.dataset,a)});
 document.addEventListener('input',e=>{const t=e.target;
  if(t.matches('#nom,#as,.fmt')){const d=t.value.replace(/\D/g,'');t.value=d?Number(d).toLocaleString('id-ID'):''}
