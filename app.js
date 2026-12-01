@@ -1,8 +1,7 @@
 'use strict';
-/* ====== PENGATURAN: tempel URL Web App dari Apps Script di sini ====== */
-const API_URL='https://script.google.com/macros/s/AKfycbwfKtxYr-2_z4qRWIfgiCyMv_xPDsTbwZla43tv8XgPcdb99KHA4bvzwZFY7BgxsKn5/exec';
-/* ===================================================================== */
 const $=s=>document.querySelector(s),LS=localStorage;
+let API_URL=(LS.apiurl||'').trim();
+const okUrl=u=>/^https:\/\/script\.google\.com\/.+\/exec$/.test(u);
 let PIN=LS.pin||'',NAME=LS.name||'',busy=0,f={};
 let D=JSON.parse(LS.cache||'null')||{pemasukan:[],pengeluaran:[],transfer:[],rekening:[],kategori:[]};
 D={tagihan:[],target:[],...D};
@@ -42,17 +41,17 @@ function prevR(a,b){if(st.per=='bulan'){const d=dt(a);return[iso(new Date(d.getF
 
 /* ---------- API ---------- */
 const setSync=m=>$('#sync').textContent=m;
-async function api(action,data){busy++;syncLabel(action=='getAll'?'Menyinkronkan…':action=='getPhoto'?'Memuat foto…':'Menyimpan…');
+async function api(action,data){if(!okUrl(API_URL)){askUrl();throw new Error('URL server belum diatur')}busy++;syncLabel(action=='getAll'?'Menyinkronkan…':action=='getPhoto'?'Memuat foto…':'Menyimpan…');
  const ctl=new AbortController(),tm=setTimeout(()=>ctl.abort(),45000),fail=(m,r,dt)=>Object.assign(new Error(m),{retry:r,detail:dt});
- try{let txt;
-  try{const r=await fetch(API_URL,{method:'POST',body:JSON.stringify({pin:PIN,action,data}),signal:ctl.signal});txt=await r.text()}catch(e){throw fail(offMsg(),1,e.name+': '+e.message)}
-  let j;try{j=JSON.parse(txt)}catch(e){throw fail('Server sedang sibuk. Coba lagi sebentar lagi.',1,String(txt).replace(/<[^>]*>/g,' ').replace(/\s+/g,' ').trim().slice(0,140))}
+ try{let txt,hs=0;
+  try{const r=await fetch(API_URL,{method:'POST',body:JSON.stringify({pin:PIN,action,data}),signal:ctl.signal});hs=r.status;txt=await r.text()}catch(e){throw fail(offMsg(),1,e.name+': '+e.message)}
+  let j;try{j=JSON.parse(txt)}catch(e){throw fail(hs==403||hs==404||hs==405?'Alamat server (URL Web App) tidak benar. Periksa di Rekening → Pengaturan → URL server.':'Server sedang sibuk. Coba lagi sebentar lagi.',1,'HTTP '+hs+' · '+String(txt).replace(/<[^>]*>/g,' ').replace(/\s+/g,' ').trim().slice(0,140))}
   if(!j.ok)throw fail(j.error,!!j.busy);
   if(j.photo!==undefined){syncLabel();return j.photo}
   D={tagihan:[],target:[],...j.data};LS.cache=JSON.stringify(D);applyQ();syncLabel();return D
  }catch(e){syncLabel(e.retry?(navigator.onLine?'Gagal sinkron':'Offline'):undefined);throw e}
  finally{clearTimeout(tm);busy--}}
-async function load(){if(busy||API_URL.startsWith('GANTI'))return;
+async function load(){if(busy)return;if(!okUrl(API_URL)){askUrl();return}
  try{await flush();await api('getAll');softRender();askName()}
  catch(e){if(e.message=='PIN salah'){PIN='';delete LS.pin;showLogin();toast('PIN salah, coba lagi','err')}else if(!LS.cache)toast('Gagal memuat: '+e.message,'err')}}
 const sheetOpen=()=>$('#sheet').classList.contains('show');
@@ -109,7 +108,7 @@ function accRek(){const m=bal(),tot=Object.values(m).reduce((s,v)=>s+v,0),TL={au
  `<button class="btn" data-a="addacc">+ Tambah rekening</button><button class="btn ghost" data-a="tf">Transfer antar rekening</button>
  <h3>Pengaturan</h3><div class="list"><div class="row" data-a="name"><div class="ic">${sv('<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>')}</div><div class="rm"><b>Nama pengguna</b></div><div class="am mu">${esc(NAME||'-')}</div></div>
  <div class="row" data-a="theme"><div class="ic">${sv('<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>')}</div><div class="rm"><b>Tema</b></div><div class="am mu">${TL[LS.theme||'auto']}</div></div>
- <div class="row" data-a="exp"><div class="ic">${sv('<path d="M12 3v12M7 10l5 5 5-5M5 21h14"/>')}</div><div class="rm"><b>Ekspor laporan</b></div><div></div></div><div class="row" data-a="bak"><div class="ic">${sv('<path d="M4 7c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3zM4 7v10c0 1.7 3.6 3 8 3s8-1.3 8-3V7"/>')}</div><div class="rm"><b>Cadangkan sekarang</b></div><div></div></div><div class="row" data-a="logout"><div class="ic out">${sv('<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>')}</div><div class="rm"><b class="out">Keluar</b></div><div></div></div></div>`}
+ <div class="row" data-a="exp"><div class="ic">${sv('<path d="M12 3v12M7 10l5 5 5-5M5 21h14"/>')}</div><div class="rm"><b>Ekspor laporan</b></div><div></div></div><div class="row" data-a="bak"><div class="ic">${sv('<path d="M4 7c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3zM4 7v10c0 1.7 3.6 3 8 3s8-1.3 8-3V7"/>')}</div><div class="rm"><b>Cadangkan sekarang</b></div><div></div></div><div class="row" data-a="seturl"><div class="ic">${sv('<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>')}</div><div class="rm"><b>URL server</b></div><div class="am ${okUrl(API_URL)?'in':'out'}">${okUrl(API_URL)?'Terhubung':'Belum diatur'}</div></div><div class="row" data-a="logout"><div class="ic out">${sv('<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>')}</div><div class="rm"><b class="out">Keluar</b></div><div></div></div></div>`}
 
 /* ---------- Form transaksi ---------- */
 function openTx(k,id){const names=D.rekening.map(a=>a.nama),def=names.includes(LS.lastAcc)?LS.lastAcc:names[0]||'';
@@ -262,6 +261,11 @@ function users(){const m={};[...D.pemasukan,...D.pengeluaran,...D.transfer].forE
 function askName(){if(NAME||askName.d)return;askName.d=1;
  dlg({t:'Siapa namamu?',m:'Nama ini tercatat di setiap transaksi yang kamu buat, supaya terlihat siapa yang mencatat.',input:1,ok:'Simpan'}).then(n=>{if(n&&n!==true&&String(n).trim()){NAME=String(n).trim();LS.name=NAME;render()}})}
 
+function askUrl(){if(askUrl.o)return;askUrl.o=1;
+ dlg({t:'URL server belum diatur',m:'Tempel URL Web App dari Apps Script (berakhiran /exec). Cukup sekali di setiap HP.',input:1,val:API_URL,ph:'https://script.google.com/macros/s/…/exec',ok:'Simpan'}).then(v=>{
+  const u=String(v||'').trim();
+  if(v&&v!==true&&okUrl(u)){askUrl.o=0;API_URL=u;LS.apiurl=u;toast('URL tersimpan','ok');load();render()}
+  else if(v&&v!==true){askUrl.o=0;toast('URL tidak valid. Harus berawalan https://script.google.com dan berakhiran /exec','err');setTimeout(askUrl,300)}})}
 /* ---------- Event ---------- */
 function toast(m,t){const e=$('#toast');e.textContent=(t=='ok'?'✓ ':'⚠ ')+m;e.className='show '+t;clearTimeout(toast.t);toast.t=setTimeout(()=>e.className='',3000)}
 const showLogin=()=>$('#login').classList.remove('hide');
@@ -278,7 +282,7 @@ const A={eye:()=>{HID=!HID;LS.hide=HID?'1':'0';render()},reset:()=>{st.q=st.fc=s
  theme:()=>{const T=['auto','light','dark'];LS.theme=T[(T.indexOf(LS.theme||'auto')+1)%3];theme();render()},
  name:()=>dlg({t:'Nama pengguna',m:'Tampil di kolom "Oleh" pada setiap transaksi.',input:1,val:NAME,ok:'Simpan'}).then(n=>{if(n!==null&&n!==true){NAME=String(n).trim();LS.name=NAME;render()}}),
  logout:()=>ask('Keluar dari aplikasi?',Q.length?`Ada ${Q.length} transaksi yang belum terkirim dan akan hilang.`:'Kamu perlu memasukkan PIN lagi untuk masuk.','Keluar',1).then(ok=>{if(ok){delete LS.pin;delete LS.cache;delete LS.queue;location.reload()}}),
- login:()=>{const p=$('#pin').value.trim();if(!p)return toast('PIN wajib diisi','err');if(!$('#nm').value.trim())return toast('Nama wajib diisi agar tahu siapa yang mencatat','err');if(API_URL.startsWith('GANTI'))return toast('URL Web App belum diisi di app.js','err');
+ login:()=>{const p=$('#pin').value.trim();if(!p)return toast('PIN wajib diisi','err');if(!$('#nm').value.trim())return toast('Nama wajib diisi agar tahu siapa yang mencatat','err');
   PIN=p;NAME=$('#nm').value.trim();LS.pin=PIN;LS.name=NAME;$('#login').classList.add('hide');render();load()}};
 Object.assign(A,{sub:d=>{st.sub=d.v;render()},addbill:()=>openBill(),editbill:d=>openBill(d.id),paybill:d=>openPay(d.id),savebill:submitBill,
  billpaid:()=>run(()=>api('payBill',{id:f.id,periode:f.paid?'':ym()}),f.paid?'Tanda lunas dibatalkan':'Ditandai sudah dibayar'),
@@ -300,6 +304,7 @@ Object.assign(A,{ovalt:()=>ovDone('alt'),syncinfo:()=>{if(!Q.length&&!LS.lastErr
  dlg({t:Q.length?`${Q.length} transaksi belum terkirim`:'Info sinkron',m:`Penyebab terakhir:<br><b style="color:var(--t)">${esc(LS.lastErr||'belum ada percobaan')}</b><br><br>Aplikasi mencoba mengirim ulang otomatis. Kamu juga bisa mengirim sekarang.`,ok:'Kirim ulang',alt:Q.length?'Hapus antrean':''}).then(async v=>{
   if(v==='alt'){if(await ask('Hapus antrean?',`${Q.length} transaksi yang belum terkirim akan dihapus dari HP ini dan tidak masuk ke spreadsheet.`,'Hapus',1)){Q=[];saveQ();['pemasukan','pengeluaran','transfer'].forEach(k=>D[k]=D[k].filter(x=>!x.pending));syncLabel();render()}}
   else if(v){toast('Mengirim…','ok');await flush(1);await load();toast(Q.length?'Masih gagal: '+(LS.lastErr||''):'Semua transaksi terkirim',Q.length?'err':'ok');render()}})}});
+Object.assign(A,{seturl:()=>{askUrl.o=0;askUrl()}});
 document.addEventListener('click',e=>{const a=e.target.closest('[data-a]');if(a)A[a.dataset.a]?.(a.dataset,a)});
 document.addEventListener('input',e=>{const t=e.target;
  if(t.matches('#nom,#as,.fmt')){const d=t.value.replace(/\D/g,'');t.value=d?Number(d).toLocaleString('id-ID'):''}
