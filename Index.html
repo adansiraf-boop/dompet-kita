@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="id"><head><base target="_top"><meta charset="utf-8">
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script>window.tailwind&&(tailwind.config={theme:{extend:{colors:{navy:{50:'#f1f4f9',100:'#dfe6f1',600:'#1e3a6e',700:'#162c55',800:'#0f2144',900:'#0a1830'},gold:{100:'#f6ecd2',400:'#dcbb6c',500:'#c9a24b',600:'#a8832b'}}}}})</script>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>body{font-family:"Plus Jakarta Sans",system-ui,sans-serif}h1,h2{letter-spacing:-.02em}.hero{background:linear-gradient(180deg,#0a1830 0,#0f2144 300px,#f5f6fa 300px)}.fade{animation:f .35s ease}@keyframes f{from{opacity:0;transform:translateY(8px)}}.pp table{width:100%;border-collapse:collapse;font-size:10pt;table-layout:fixed}.pp th{background:#0f2144;color:#fff;padding:8px 6px;font-size:8.5pt;letter-spacing:.06em;-webkit-print-color-adjust:exact;print-color-adjust:exact}.pp td{border:1px solid #cbd2de;padding:4px 8px;height:32px;vertical-align:middle;line-height:1.3;word-wrap:break-word}.pp td.c{text-align:center}.pp td.m{font-variant-numeric:tabular-nums;letter-spacing:.02em}.pp td.sg{font-size:8.5pt;color:#94a3b8}.pp tr{page-break-inside:avoid}.pp thead{display:table-header-group}.pp .info td{border:0;height:21px;padding:0;font-size:10.5pt}
+@media print{body>*:not(#doc){display:none!important}#doc{position:static!important;background:#fff!important;padding:0!important;overflow:visible!important}.np{display:none!important}#paper{box-shadow:none!important;width:auto!important;padding:0!important}body{background:#fff!important}}@page{size:A4;margin:14mm}
+</style>
+</head>
+<body class="bg-[#f5f6fa] text-slate-800 min-h-screen">
+<div id="app" class="max-w-5xl mx-auto px-4 py-10"></div>
+<div id="toast" class="hidden"></div>
+<div id="doc" class="hidden"></div>
+<div id="dlg" class="hidden"></div>
+<script>
+window.addEventListener('error',ev=>{const a=document.getElementById('app');if(a&&!a.innerHTML.trim())a.innerHTML='<div style="max-width:560px;margin:60px auto;padding:20px;border:1px solid #fecaca;background:#fff1f2;border-radius:16px;color:#9f1239;font:14px sans-serif"><b>Terjadi kesalahan memuat halaman</b><br>'+String(ev.message+' [baris '+ev.lineno+', kolom '+ev.colno+']').replace(/</g,'&lt;')+'</div>'});
+</script>
+<script>(function(){
+const PAGE='__PAGE__';
+const $=s=>document.querySelector(s),e=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const api=(f,...a)=>new Promise((ok,no)=>google.script.run.withSuccessHandler(ok).withFailureHandler(x=>no(String(x.message||x).replace(/^(Error: )+/,'')))[f](...a));
+const toast=(m,bad=1)=>{const t=$('#toast');t.innerHTML=`<span class="w-6 h-6 shrink-0 rounded-full grid place-items-center ${bad?'bg-rose-500/20 text-rose-300':'bg-gold-500/20 text-gold-400'}">${ic(bad?'x':'check','w-3.5 h-3.5')}</span><span>${e(m)}</span>`;t.className='fade fixed top-5 right-4 left-4 sm:left-auto z-[60] flex items-center gap-3 sm:max-w-sm px-4 py-3 rounded-2xl bg-navy-900 text-white text-sm shadow-2xl border-l-4 '+(bad?'border-rose-500':'border-gold-500');clearTimeout(t._t);t._t=setTimeout(()=>t.className='hidden',3500)};
+const IN='w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm outline-none focus:border-gold-500 focus:ring-4 focus:ring-gold-100 transition';
+const CT='h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm outline-none focus:border-gold-500 focus:ring-4 focus:ring-gold-100 transition';const BTN='px-4 py-2.5 rounded-xl bg-navy-800 text-white text-sm font-semibold hover:bg-navy-900 active:scale-[.98] transition disabled:opacity-50';
+const GHOST='px-3 py-2 rounded-xl border border-slate-200 bg-white text-sm hover:bg-slate-50 transition';
+const tgl=s=>new Date(s+'T00:00').toLocaleDateString('id-ID',{weekday:'short',day:'numeric',month:'short',year:'numeric'});
+
+const IC={
+trash:'<path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6"/>',
+print:'<path d="M6 9V3h12v6M6 18H4v-7h16v7h-2"/><rect x="7" y="14" width="10" height="7"/>',
+wa:'<path d="M21 12a9 9 0 0 1-13.4 7.8L3 21l1.3-4.4A9 9 0 1 1 21 12z"/><path d="M9 8.5c0 3 2.5 5.5 5.5 5.5l1.2-1.4-2-1-.8.7a3.5 3.5 0 0 1-1.7-1.7l.7-.8-1-2z"/>',
+x:'<path d="M18 6 6 18M6 6l12 12"/>',check:'<path d="M20 6 9 17l-5-5"/>',
+clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+user:'<circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0M16 11l2 2 4-4"/>',
+cal:'<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M16 2v4M8 2v4M3 10h18M9 16l2 2 4-4"/>',
+dl:'<path d="M12 3v12M7 10l5 5 5-5M5 21h14"/>',out:'<path d="M9 21H5V3h4M16 17l5-5-5-5M21 12H9"/>'};
+const ic=(n,c='w-4 h-4')=>`<svg class="${c}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${IC[n]}</svg>`;
+const ib=(n,t,cls,at,sz='w-8 h-8')=>`<button ${at} title="${t}" aria-label="${t}" class="${sz} inline-grid place-items-center rounded-lg transition ${cls}">${ic(n)}</button>`;
+const IBD='text-slate-400 hover:bg-rose-50 hover:text-rose-500',IBN='text-slate-400 hover:bg-navy-50 hover:text-navy-700',IBW='text-slate-400 hover:bg-emerald-50 hover:text-emerald-600';
+const LEG=`<span class="hidden md:flex items-center gap-4 text-xs">${[['clock','text-amber-600','Belum daftar'],['user','text-navy-700','Terdaftar'],['cal','text-emerald-600','Terjadwal']].map(x=>`<span class="flex items-center gap-1 ${x[1]}">${ic(x[0],'w-3.5 h-3.5')}<span class="text-slate-500">${x[2]}</span></span>`).join('')}</span>`;
+const hari=s=>new Date(s+'T00:00').toLocaleDateString('id-ID',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
+const LB={nm:'nama lengkap',jb:'jabatan',hp:'nomor HP',u:'username',p:'password',nama:'nama sesi',tgl:'tanggal',mulai:'jam mulai',selesai:'jam selesai',kap:'kapasitas',tempat:'tempat'};
+const bad=f=>{const i=[...f.querySelectorAll('[required]')].find(x=>!x.value.trim());if(i){toast('Lengkapi '+(LB[i.id]||LB[i.name]||'isian')+' terlebih dahulu');i.focus();return 1}};
+let pendAsk=null;
+const openDlg=h=>{$('#dlg').className='fixed inset-0 z-50 grid place-items-center p-4 bg-navy-900/60 backdrop-blur-sm';$('#dlg').innerHTML=h};
+const closeDlg=()=>{$('#dlg').className='hidden';if(pendAsk){pendAsk(0);pendAsk=null}};
+const ask=(t,m,ok='Hapus')=>new Promise(res=>{pendAsk=res;openDlg(`<div class="fade bg-white rounded-3xl shadow-2xl max-w-sm w-full p-6 text-center"><div class="mx-auto w-12 h-12 rounded-full bg-rose-50 text-rose-500 grid place-items-center">${ic('trash','w-5 h-5')}</div><h3 class="mt-4 font-bold text-lg">${e(t)}</h3><p class="mt-1 text-sm text-slate-500">${e(m)}</p><div class="mt-6 flex gap-2"><button id="dn" class="${GHOST} flex-1 h-10">Batal</button><button id="dy" class="flex-1 h-10 rounded-xl bg-rose-600 text-white text-sm font-semibold hover:bg-rose-700 transition">${ok}</button></div></div>`);
+  $('#dn').onclick=()=>closeDlg();$('#dy').onclick=()=>{pendAsk=null;closeDlg();res(1)}});
+/* WhatsApp massal */
+let WA=null;
+const DEF='Assalamualaikum Bapak/Ibu {nama} ({ra}). Kami informasikan jadwal Pelatihan RDM: {sesi}, {tanggal}, pukul {jam} WIB, bertempat di {tempat}. Mohon hadir tepat waktu. Terima kasih.';
+const fill=(t,r,j)=>{const m={nama:r[5],ra:r[3],sesi:j[1],tanggal:hari(j[2]),jam:j[3]+'-'+j[4],tempat:j[5]};return Object.keys(m).reduce((x,k)=>x.split('{'+k+'}').join(m[k]),t)};
+const wnum=r=>r[7].replace(/^0/,'62');
+const waLink=(r,j)=>'https:'+String.fromCharCode(47,47)+'wa.me/'+wnum(r)+'?text='+encodeURIComponent(fill((WA&&WA.tpl)||DEF,r,j));
+const go=u=>{const a=document.createElement('a');a.href=u;a.target='_blank';a.rel='noopener';document.body.appendChild(a);a.click();a.remove()};
+const copy=t=>{const x=document.createElement('textarea');x.value=t;document.body.appendChild(x);x.select();document.execCommand('copy');x.remove()};
+function waOpen(kodes){
+  const sm=Object.fromEntries(D.jadwal.map(j=>[j[0],j])),it=D.pend.filter(r=>kodes.includes(r[0])&&sm[r[8]]).map(r=>({r,j:sm[r[8]]}));
+  if(!it.length)return toast('Tidak ada peserta terjadwal untuk dikirimi pesan');
+  WA={it,sent:new Set(),tpl:(WA&&WA.tpl)||DEF,skip:kodes.length-it.length};waDraw();
+}
+function waDraw(){const n=WA.it.length;
+  openDlg(`<div class="fade bg-white rounded-3xl shadow-2xl w-full max-w-2xl max-h-[90vh] flex flex-col">
+  <div class="p-5 border-b border-slate-100 flex items-center justify-between"><div><h3 class="font-bold text-lg">Kirim WhatsApp</h3><p class="text-xs text-slate-500">${n} penerima${WA.skip?` · ${WA.skip} dilewati (belum terjadwal)`:''} · terkirim ${WA.sent.size}/${n}</p></div>${ib('x','Tutup','text-slate-400 hover:bg-slate-100','data-a="dc"')}</div>
+  <div class="p-5 space-y-3 overflow-auto"><div><label class="text-xs font-medium text-slate-500">Isi pesan</label><textarea id="wt" rows="4" class="${IN} mt-1 !text-sm">${e(WA.tpl)}</textarea><p class="mt-1 text-[11px] text-slate-400">Variabel: {nama} {ra} {sesi} {tanggal} {jam} {tempat}</p></div>
+  <ul class="divide-y divide-slate-100 border border-slate-100 rounded-2xl text-sm">${WA.it.map((x,i)=>`<li class="px-3 py-2 flex items-center gap-3"><span class="w-6 text-xs text-slate-400">${i+1}</span><span class="flex-1 min-w-0"><span class="block truncate font-medium">${e(x.r[5])}</span><span class="block truncate text-xs text-slate-400">${e(x.r[3])} · ${e(x.r[7])}</span></span>${WA.sent.has(x.r[0])?`<span title="Sudah dikirim" class="text-emerald-600">${ic('check')}</span>`:''}${ib('wa','Kirim ke '+e(x.r[5]),IBW,'data-a="w1" data-k="'+e(x.r[0])+'"')}</li>`).join('')}</ul></div>
+  <div class="p-4 border-t border-slate-100 flex flex-wrap gap-2 justify-end bg-slate-50 rounded-b-3xl"><button data-a="wcp" class="${GHOST} h-10">Salin nomor</button><button data-a="wn" class="${BTN} h-10 !py-0 !bg-gold-500 !text-navy-900 hover:!bg-gold-600">Kirim berikutnya</button></div></div>`);
+}
+/* ================= PENDAFTAR ================= */
+async function userView(){document.body.classList.add('hero');
+  const A=$('#app');A.innerHTML='<p class="text-center text-slate-400 mt-24">Memuat…</p>';
+  let I;try{I=await api('getInit')}catch(x){return A.innerHTML=`<p class="text-center text-rose-600 mt-24">${e(x)}</p>`}
+  const head=`<div class="text-center mb-8"><span class="text-xs font-semibold tracking-widest text-gold-500 border border-gold-500/60 px-3 py-1 rounded-full">PELATIHAN RDM</span>
+  <h1 class="mt-4 text-3xl font-bold tracking-tight text-white">Pendaftaran Pelatihan RDM</h1>
+  <p class="mt-2 text-gold-400 text-sm">Jenjang RA/BA · satu RA mendaftarkan satu peserta</p></div>`;
+  if(!I.buka)return A.innerHTML=`<div class="max-w-xl mx-auto fade">${head}<div class="bg-white rounded-3xl border border-slate-100 shadow-sm p-8 text-center text-slate-500">Pendaftaran saat ini sedang ditutup.</div></div>`;
+  const taken=new Set(I.taken);let sel=null;
+  A.innerHTML=`<div class="max-w-xl mx-auto fade">${head}
+  <form id="f" novalidate class="bg-white rounded-3xl border border-slate-100 shadow-2xl shadow-navy-900/20 p-6 sm:p-8 space-y-5">
+   <div class="relative"><label class="text-sm font-medium">Pilih RA Anda</label>
+    <input id="q" autocomplete="off" class="${CT} mt-1.5" placeholder="Cari nama RA, kecamatan, atau NSM…">
+    <div id="dd" class="hidden absolute z-20 mt-2 w-full max-h-72 overflow-auto bg-white border border-slate-200 rounded-2xl shadow-xl"></div>
+    <div id="chip" class="mt-2 text-xs text-slate-500"></div></div>
+   <hr class="border-slate-100">
+   <div><label class="text-sm font-medium">Nama lengkap</label><input id="nm" class="${CT} mt-1.5" placeholder="Nama peserta" required></div>
+   <div><label class="text-sm font-medium">Jabatan</label><input id="jb" list="jl" class="${CT} mt-1.5" placeholder="mis. Kepala RA" required>
+    <datalist id="jl"><option>Kepala RA<option>Guru<option>Operator</datalist></div>
+   <div><label class="text-sm font-medium">No. HP / WhatsApp</label><input id="hp" type="tel" inputmode="numeric" class="${CT} mt-1.5" placeholder="081234567890" required></div>
+   <button class="${BTN} w-full !py-3.5 !text-base !bg-gold-500 !text-navy-900 hover:!bg-gold-600" id="go">Daftar sekarang</button>
+  </form></div>`;
+  const q=$('#q'),dd=$('#dd');
+  const draw=()=>{const k=q.value.toLowerCase();
+    const l=I.ras.filter(r=>(r[1]+' '+r[2]+' '+r[0]).toLowerCase().includes(k)).slice(0,60);
+    dd.innerHTML=l.length?l.map(r=>{const t=taken.has(r[0]);return `<button type="button" data-n="${e(r[0])}" ${t?'disabled':''} class="w-full text-left px-4 py-2.5 flex justify-between gap-3 ${t?'opacity-50 cursor-not-allowed':'hover:bg-navy-50'}"><span><span class="block text-sm font-medium">${e(r[1])}</span><span class="text-xs text-slate-400">${e(r[2])} · ${e(r[0])}</span></span>${t?'<span class="text-xs text-rose-500 self-center">Sudah terdaftar</span>':''}</button>`}).join(''):'<p class="p-4 text-sm text-slate-400">RA tidak ditemukan</p>';
+    dd.classList.remove('hidden')};
+  q.onfocus=q.oninput=()=>{sel=null;$('#chip').textContent='';draw()};
+  dd.onmousedown=ev=>{const b=ev.target.closest('[data-n]');if(!b)return;ev.preventDefault();
+    sel=I.ras.find(r=>r[0]===b.dataset.n);q.value=sel[1];$('#chip').innerHTML=`✓ Kec. ${e(sel[2])} · NSM ${e(sel[0])}`;dd.classList.add('hidden');$('#nm').focus()};
+  q.onblur=()=>setTimeout(()=>dd.classList.add('hidden'),150);
+  $('#f').onsubmit=async ev=>{ev.preventDefault();if(!sel)return toast('Pilih RA dari daftar');if(bad(ev.target))return;
+    const b=$('#go');b.disabled=true;b.textContent='Mengirim…';
+    try{const r=await api('daftar',{nsm:sel[0],nama:$('#nm').value,jabatan:$('#jb').value,hp:$('#hp').value});
+      A.innerHTML=`<div class="max-w-xl mx-auto fade">${head}<div class="bg-white rounded-3xl border border-slate-100 shadow-sm p-10 text-center">
+      <div class="mx-auto w-14 h-14 rounded-full bg-emerald-100 text-emerald-600 grid place-items-center text-2xl">✓</div>
+      <h2 class="mt-5 text-xl font-bold">Pendaftaran berhasil</h2><p class="mt-1 text-slate-500 text-sm">${e(r.ra)}</p>
+      <div class="mt-6 inline-block px-6 py-3 rounded-2xl bg-slate-100 font-mono text-lg tracking-wider">${e(r.kode)}</div>
+      <p class="mt-4 text-xs text-slate-400">Simpan kode ini. Jadwal akan diinformasikan oleh panitia.</p></div></div>`;
+    }catch(x){toast(x);b.disabled=false;b.textContent='Daftar sekarang';
+      if(String(x).includes('ditutup'))return userView();if(String(x).includes('sudah terdaftar')){taken.add(sel[0])}}};
+}
+
+/* ================= ADMIN ================= */
+let T='',D,tab='pend',F={q:'',kec:'',st:'',pick:new Set(),page:0,size:15};
+try{T=sessionStorage.getItem('tk')||''}catch(_){}
+const fail=x=>{if(String(x).includes('AUTH')){T='';try{sessionStorage.removeItem('tk')}catch(_){}loginView();toast('Sesi berakhir, silakan login lagi')}else toast(x)};
+
+function loginView(){document.body.classList.add('hero');
+  $('#app').innerHTML=`<form id="lf" novalidate class="max-w-sm mx-auto mt-16 bg-white p-8 rounded-3xl border border-slate-100 shadow-sm space-y-4 fade">
+   <div class="text-center mb-2"><span class="text-xs font-semibold tracking-widest text-gold-500 border border-gold-500/60 px-3 py-1 rounded-full">ADMIN</span>
+   <h1 class="mt-3 text-2xl font-bold tracking-tight">Masuk Dashboard</h1></div>
+   <input id="u" class="${IN}" placeholder="Username" autocomplete="username" autofocus required>
+   <input id="p" type="password" class="${IN}" placeholder="Password" autocomplete="current-password" required>
+   <button class="${BTN} w-full !py-3" id="lb">Masuk</button></form>`;
+  $('#lf').onsubmit=async ev=>{ev.preventDefault();if(bad(ev.target))return;const b=$('#lb');b.disabled=true;b.textContent='Memeriksa…';
+    try{T=await api('login',$('#u').value.trim(),$('#p').value);try{sessionStorage.setItem('tk',T)}catch(_){}load()}
+    catch(x){toast(x);b.disabled=false;b.textContent='Masuk';$('#p').value='';$('#p').focus()}};
+}
+async function load(){try{D=await api('adminData',T);dash()}catch(x){fail(x)}}
+async function act(f,...a){try{const r=await api(f,T,...a);await load();return {r}}catch(x){fail(x)}}
+
+function dash(){document.body.classList.remove('hero');
+  const tot=D.master.length,ter=new Set(D.pend.map(r=>r[2])).size,jad=D.pend.filter(r=>r[8]).length;
+  const stat=(l,v,c)=>`<div class="bg-white rounded-2xl border border-slate-100 shadow-sm p-5"><span class="block w-8 h-1 rounded bg-gold-500 mb-3"></span><div class="text-xs font-medium text-slate-500">${l}</div><div class="mt-1 text-3xl font-bold ${c}">${v}</div></div>`;
+  const tb=(v,l)=>`<button data-a="tab" data-v="${v}" class="px-4 py-2 rounded-lg text-sm font-medium ${tab===v?'bg-navy-800 text-white shadow-sm':'text-slate-500'}">${l}</button>`;
+  $('#app').innerHTML=`<div class="fade"><div class="flex flex-wrap items-center justify-between gap-3 mb-6 rounded-3xl bg-navy-900 text-white px-6 py-5 border-b-4 border-gold-500">
+   <div><div class="text-[11px] font-semibold tracking-[.2em] text-gold-400">PELATIHAN RDM · RA/BA</div><h1 class="mt-1 text-2xl font-extrabold tracking-tight">Dashboard Admin</h1></div>
+   <div class="flex items-center gap-3 text-sm"><label class="flex items-center gap-3 cursor-pointer select-none"><span id="ol" class="text-sm font-medium">${D.buka?'Pendaftaran dibuka':'Pendaftaran ditutup'}</span><span class="relative"><input type="checkbox" id="op" class="peer sr-only" ${D.buka?'checked':''}><span class="block w-11 h-6 rounded-full bg-white/20 peer-checked:bg-gold-500 transition"></span><span class="absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-white shadow transition peer-checked:translate-x-5"></span></span></label>
+   ${ib('out','Keluar','border border-white/30 text-white hover:bg-white/10','data-a="out"','w-10 h-10')}</div></div>
+   <div class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-6">${stat('Total RA',tot,'')}${stat('Sudah mendaftar',ter+(D.pend.length>ter?' <span class="text-sm font-medium text-slate-400">('+D.pend.length+' peserta)</span>':''),'text-navy-700')}${stat('Belum mendaftar',tot-ter,'text-amber-600')}${stat('Sudah terjadwal',jad,'text-emerald-600')}</div>
+   <div class="flex gap-1 p-1 bg-slate-200/60 rounded-xl w-fit mb-5">${tb('pend','Pendaftar')}${tb('jad','Jadwal')}${tb('sch','Penjadwalan')}${tb('add','Tambah Pendaftar')}</div><div id="pane"></div></div>`;
+  $('#op').onchange=ev=>{const v=ev.target.checked;D.buka=v;$('#ol').textContent=v?'Pendaftaran dibuka':'Pendaftaran ditutup';api('setBuka',T,v).then(()=>toast(v?'Pendaftaran dibuka':'Pendaftaran ditutup, form tidak menerima data baru',0)).catch(x=>{D.buka=!v;ev.target.checked=!v;$('#ol').textContent=!v?'Pendaftaran dibuka':'Pendaftaran ditutup';fail(x)})};
+  tab==='pend'?pend():tab==='jad'?jadwal():tab==='add'?tambah():sched();
+}
+
+const sesiLbl=j=>`${j[1]} · ${tgl(j[2])}`;
+let AX={nsm:null,rows:[{nama:'',jabatan:'',hp:''}],last:null};
+const axRow=(r,i)=>`<div class="grid gap-2 sm:grid-cols-[1.4fr_1fr_1fr_auto] items-center" data-i="${i}"><input data-f="nama" placeholder="Nama lengkap peserta" value="${e(r.nama)}" class="${CT}"><input data-f="jabatan" list="axjb" placeholder="Jabatan" value="${e(r.jabatan)}" class="${CT}"><input data-f="hp" inputmode="tel" placeholder="No HP / WhatsApp" value="${e(r.hp)}" class="${CT}">${AX.rows.length>1?ib('x','Hapus baris peserta',IBD,'data-a="axd" data-i="'+i+'"'):'<span class="w-8"></span>'}</div>`;
+function axRender(focus){$('#axl').innerHTML=AX.rows.map(axRow).join('');$('#axn').textContent='('+AX.rows.length+')';if(focus){const x=$('#axl').querySelectorAll('[data-f=nama]');x[x.length-1].focus()}}
+function axInfo(){const m=AX.nsm&&D.master.find(x=>x[0]===AX.nsm);if(!m)return '';const p=D.pend.filter(r=>r[2]===m[0]);return `✓ Kec. ${e(m[3])} · NSM ${e(m[0])} · `+(p.length?`sudah ada ${p.length} peserta: ${p.map(r=>e(r[5])).join(', ')}`:'belum ada peserta')}
+function tambah(){
+  const m=AX.nsm&&D.master.find(x=>x[0]===AX.nsm),L=AX.last;AX.last=null;
+  const ok=L?`<div class="mb-5 rounded-2xl bg-emerald-50 border border-emerald-100 p-4 text-sm"><div class="font-semibold text-emerald-700">${e(L.ra)}: ${L.kodes.length} peserta ditambahkan</div><div class="mt-1 font-mono text-emerald-800">${L.kodes.map(e).join(' · ')}</div></div>`:'';
+  $('#pane').innerHTML=`${ok}<form id="axf" novalidate class="bg-white rounded-3xl border border-slate-100 shadow-sm p-5 sm:p-6 space-y-5">
+   <div><label class="text-sm font-medium">Madrasah (RA/BA)</label><div class="relative mt-1.5"><input id="axq" autocomplete="off" placeholder="Ketik nama RA atau NSM…" value="${m?e(m[1]):''}" class="${CT}"><div id="axd" class="hidden absolute z-20 mt-1 w-full max-h-64 overflow-auto rounded-2xl border border-slate-200 bg-white shadow-xl"></div></div><div id="axc" class="mt-2 text-xs text-slate-500">${axInfo()}</div></div>
+   <div><div class="flex items-center justify-between mb-2"><label class="text-sm font-medium">Peserta <span id="axn" class="text-slate-400 font-normal">(${AX.rows.length})</span></label><button type="button" data-a="axa" class="${GHOST} !py-1.5 text-xs">+ Tambah peserta</button></div><div id="axl" class="space-y-2">${AX.rows.map(axRow).join('')}</div><p class="mt-2 text-xs text-slate-400">Satu RA boleh memiliki lebih dari satu peserta. Khusus admin, form ini tetap bisa dipakai walau pendaftaran ditutup.</p></div>
+   <datalist id="axjb"><option value="Kepala RA"><option value="Kepala Madrasah"><option value="Guru"><option value="Operator"><option value="Bendahara"></datalist>
+   <div class="flex justify-end"><button id="axb" class="${BTN}">Simpan pendaftaran</button></div></form>`;
+  const q=$('#axq'),dd=$('#axd');
+  const show=()=>{const k=q.value.toLowerCase().trim(),l=D.master.filter(r=>!k||(r[1]+' '+r[0]+' '+r[3]).toLowerCase().includes(k)).slice(0,30);
+    dd.innerHTML=l.length?l.map(r=>{const c=D.pend.filter(p=>p[2]===r[0]).length;return `<button type="button" data-n="${e(r[0])}" class="w-full text-left px-4 py-2.5 flex justify-between gap-3 hover:bg-navy-50"><span><span class="block text-sm font-medium">${e(r[1])}</span><span class="block text-xs text-slate-400">Kec. ${e(r[3])} · ${e(r[0])}</span></span>${c?'<span class="text-xs text-navy-700 self-center">'+c+' peserta</span>':''}</button>`}).join(''):'<div class="px-4 py-3 text-sm text-slate-400">Tidak ditemukan</div>';dd.classList.remove('hidden')};
+  q.onfocus=show;q.oninput=()=>{AX.nsm=null;$('#axc').textContent='';show()};q.onblur=()=>setTimeout(()=>dd.classList.add('hidden'),150);
+  dd.onmousedown=ev=>{const b=ev.target.closest('[data-n]');if(!b)return;ev.preventDefault();AX.nsm=b.dataset.n;q.value=D.master.find(x=>x[0]===AX.nsm)[1];$('#axc').innerHTML=axInfo();dd.classList.add('hidden');$('#axl').querySelector('[data-f=nama]').focus()};
+  $('#axl').oninput=ev=>{const t=ev.target,w=t.closest('[data-i]');if(w&&t.dataset.f)AX.rows[+w.dataset.i][t.dataset.f]=t.value};
+  $('#axf').onsubmit=async ev=>{ev.preventDefault();if(!AX.nsm)return toast('Pilih RA dari daftar');
+    const P=AX.rows.map(r=>({nama:r.nama.trim(),jabatan:r.jabatan.trim(),hp:String(r.hp).replace(/\D/g,'').replace(/^62/,'0')}));
+    for(let i=0;i<P.length;i++){const p=P[i],n='Peserta '+(i+1)+': ';if(p.nama.length<3)return toast(n+'nama minimal 3 huruf');if(!p.jabatan)return toast(n+'jabatan wajib diisi');if(!/^08\d{8,12}$/.test(p.hp))return toast(n+'nomor HP tidak valid (contoh: 081234567890)')}
+    const b=$('#axb');b.disabled=true;b.textContent='Menyimpan…';
+    try{const r=await api('adminTambah',T,{nsm:AX.nsm,peserta:P});AX.last=r;AX.nsm=null;AX.rows=[{nama:'',jabatan:'',hp:''}];await load();toast(r.kodes.length+' peserta ditambahkan',0)}
+    catch(x){fail(x);b.disabled=false;b.textContent='Simpan pendaftaran'}};
+}
+function pend(){
+  const kecs=[...new Set(D.master.map(m=>m[3]))].sort();
+  const js=[...D.jadwal].sort((a,b)=>(a[2]+a[3]).localeCompare(b[2]+b[3]));
+  $('#pane').innerHTML=`<div class="bg-white rounded-3xl border border-slate-100 shadow-sm overflow-hidden">
+   <div class="p-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-[1fr_220px_200px]">
+    <input id="fq" placeholder="Cari RA / peserta…" value="${e(F.q)}" class="${CT}">
+    <select id="fk" class="${CT}"><option value="">Semua kecamatan</option>${kecs.map(k=>`<option ${F.kec===k?'selected':''}>${e(k)}</option>`).join('')}</select>
+    <select id="fs" class="${CT}">${[['','Semua status'],['belum','Belum mendaftar'],['daftar','Belum dijadwalkan'],['jadwal','Terjadwal']].map(o=>`<option value="${o[0]}" ${F.st===o[0]?'selected':''}>${o[1]}</option>`).join('')}</select></div>
+   <div class="px-4 py-3 bg-slate-50 border-y border-slate-100 flex flex-wrap items-center gap-3">
+    <span class="text-sm text-slate-500"><b id="n" class="text-navy-800">${F.pick.size}</b> peserta dipilih</span><button data-a="pall" class="${GHOST} !py-1.5 text-xs">Pilih semua hasil filter</button><button data-a="pclr" class="${GHOST} !py-1.5 text-xs">Kosongkan</button>
+    <div class="ml-auto flex flex-wrap items-center gap-2"><select id="ss" class="${CT} !w-auto min-w-[230px]"><option value="">Pilih sesi…</option><option value="-">— Lepas jadwal —</option>${js.map(j=>`<option value="${e(j[0])}">${e(sesiLbl(j))}</option>`).join('')}</select>
+    <button data-a="asg" class="${BTN} h-10 !py-0">Terapkan</button>${ib('wa','Kirim WhatsApp ke peserta terpilih','border border-slate-200 bg-white '+IBW,'data-a="wam"','w-10 h-10')}${ib('dl','Ekspor CSV','border border-slate-200 bg-white '+IBN,'data-a="csv"','w-10 h-10')}<button data-a="xls" class="px-4 h-10 rounded-xl bg-emerald-600 text-white text-sm font-semibold hover:bg-emerald-700 active:scale-[.98] transition">Ekspor Excel</button></div></div>
+   <div id="tbl" class="overflow-x-auto"></div></div>`;
+  $('#fq').oninput=ev=>{F.q=ev.target.value;F.page=0;draw()};$('#fk').onchange=ev=>{F.kec=ev.target.value;F.page=0;draw()};$('#fs').onchange=ev=>{F.st=ev.target.value;F.page=0;draw()};
+  draw();
+}
+function view(){
+  const sm=Object.fromEntries(D.jadwal.map(j=>[j[0],j])),g={},k=F.q.toLowerCase(),out=[];
+  D.pend.forEach(r=>(g[r[2]]=g[r[2]]||[]).push(r));
+  D.master.forEach(m=>{(g[m[0]]||[undefined]).forEach((r,i)=>out.push({m,r,s:r&&sm[r[8]],i}))});
+  return out.filter(({m,r,s})=>
+    (!F.kec||m[3]===F.kec)&&(!F.st||(F.st==='belum'?!r:F.st==='daftar'?r&&!s:!!s))&&
+    (!k||(m[1]+' '+m[3]+' '+m[0]+' '+(r?r[5]:'')).toLowerCase().includes(k)));
+}
+function draw(){
+  const all=view(),ps=F.size,pages=Math.max(1,Math.ceil(all.length/ps));F.page=Math.min(F.page,pages-1);const v=all.slice(F.page*ps,(F.page+1)*ps);
+  const badge=({r,s})=>{const [n,c,t]=!r?['clock','bg-amber-100 text-amber-600','Belum mendaftar']:s?['cal','bg-emerald-100 text-emerald-600','Terjadwal']:['user','bg-navy-100 text-navy-700','Sudah mendaftar'];return `<span title="${t}" aria-label="${t}" class="w-7 h-7 inline-grid place-items-center rounded-full ${c}">${ic(n,'w-3.5 h-3.5')}</span>`};
+  $('#tbl').innerHTML=`<table class="w-full text-sm"><thead class="text-[11px] font-semibold uppercase tracking-wide text-slate-500 text-left bg-slate-50"><tr><th class="p-3 w-8"><input type="checkbox" data-a="all" title="Pilih semua peserta terdaftar (hasil filter)" class="w-4 h-4 cursor-pointer accent-navy-700"></th><th class="p-3">Madrasah</th><th class="p-3">Peserta</th><th class="p-3">Sesi</th><th class="p-3">Status</th><th></th></tr></thead><tbody>
+  ${v.map(x=>`<tr ${x.r?'data-rk="'+e(x.r[0])+'"':''} class="border-t border-slate-100 hover:bg-slate-50 ${x.r?'cursor-pointer':''} ${x.r&&F.pick.has(x.r[0])?'bg-navy-50/60':''}"><td class="p-3">${x.r?`<input type="checkbox" data-k="${e(x.r[0])}" ${F.pick.has(x.r[0])?'checked':''} class="w-4 h-4 cursor-pointer accent-navy-700">`:'<input type="checkbox" disabled title="Belum mendaftar, belum bisa dipilih" class="w-4 h-4 opacity-30 cursor-not-allowed">'}</td>
+  <td class="p-3"><div class="font-medium">${e(x.m[1])}</div><div class="text-xs text-slate-400">${e(x.m[3])} · ${e(x.m[0])}${x.i>0?' · <span class="text-navy-700 font-medium">peserta ke-'+(x.i+1)+'</span>':''}</div></td>
+  <td class="p-3">${x.r?`<div>${e(x.r[5])} <span class="text-slate-400">· ${e(x.r[6])}</span></div><div class="text-xs text-slate-400">${e(x.r[7])}</div>`:'<span class="text-slate-300">—</span>'}</td>
+  <td class="p-3 text-xs">${x.s?e(sesiLbl(x.s)):'<span class="text-slate-300">—</span>'}</td><td class="p-3">${badge(x)}</td>
+  <td class="p-3 text-right">${x.r?`${ib('trash','Hapus pendaftaran',IBD,'data-a="dd" data-k="'+e(x.r[0])+'"')}`:''}</td></tr>`).join('')||'<tr><td colspan="6" class="p-8 text-center text-slate-400">Tidak ada data</td></tr>'}</tbody></table><div class="flex items-center justify-between p-4 border-t border-slate-100 text-sm text-slate-500"><span>${all.length?F.page*ps+1:0}–${Math.min(all.length,(F.page+1)*ps)} dari ${all.length}</span>${LEG}<div class="flex items-center gap-1"><button data-a="pg" data-v="${F.page-1}" ${F.page?'':'disabled'} class="${GHOST} disabled:opacity-40">‹</button><span class="px-2">${F.page+1} / ${pages}</span><button data-a="pg" data-v="${F.page+1}" ${F.page<pages-1?'':'disabled'} class="${GHOST} disabled:opacity-40">›</button></div></div>`;
+  syncAll();
+}
+function syncAll(){const ca=document.querySelector('[data-a=all]');if(!ca)return;const rg=view().filter(x=>x.r),c=rg.filter(x=>F.pick.has(x.r[0])).length;ca.checked=!!rg.length&&c===rg.length;ca.indeterminate=c>0&&c<rg.length;const n=$('#n');if(n)n.textContent=F.pick.size}
+function exportXls(){
+  if(typeof XLSX==='undefined')return toast('Library Excel belum termuat. Cek koneksi internet lalu muat ulang halaman.');
+  try{
+    const sm=Object.fromEntries(D.jadwal.map(j=>[j[0],j])),k=F.q.toLowerCase();
+    const reg=D.pend.filter(r=>(!F.kec||r[4]===F.kec)&&(!k||(r[3]+' '+r[4]+' '+r[2]+' '+r[5]).toLowerCase().includes(k))).sort((a,b)=>a[4].localeCompare(b[4])||a[3].localeCompare(b[3]));
+    const A=[['No','Kode','Waktu Daftar','NSM','Nama Madrasah','Kecamatan','Nama Peserta','Jabatan','No HP','Sesi','Tanggal','Jam','Tempat','Status']].concat(reg.map((r,i)=>{const s=sm[r[8]];return [String(i+1),r[0],r[1],r[2],r[3],r[4],r[5],r[6],r[7],s?s[1]:'',s?s[2]:'',s?s[3]+'-'+s[4]:'',s?s[5]:'',s?'Terjadwal':'Belum dijadwalkan']}));
+    const taken=new Set(D.pend.map(r=>r[2]));
+    const B=[['No','NSM','Nama Madrasah','Kecamatan']].concat(D.master.filter(m=>!taken.has(m[0])&&(!F.kec||m[3]===F.kec)).sort((a,b)=>a[3].localeCompare(b[3])||a[1].localeCompare(b[1])).map((m,i)=>[String(i+1),m[0],m[1],m[3]]));
+    const g={},sr=new Set();D.master.forEach(m=>{(g[m[3]]=g[m[3]]||[0,0,0,0])[0]++});D.pend.forEach(r=>{const x=g[r[4]];if(x){if(!sr.has(r[2])){sr.add(r[2]);x[1]++}x[3]++;if(r[8])x[2]++}});
+    const C=[['Kecamatan','Total RA','RA Sudah Mendaftar','RA Belum Mendaftar','Jumlah Peserta','Peserta Terjadwal']].concat(Object.keys(g).sort().map(c=>[c,g[c][0],g[c][1],g[c][0]-g[c][1],g[c][3],g[c][2]]));
+    const wb=XLSX.utils.book_new(),add=(rows,name,w)=>{const ws=XLSX.utils.aoa_to_sheet(rows);ws['!cols']=w.map(x=>({wch:x}));XLSX.utils.book_append_sheet(wb,ws,name)};
+    add(A,'Pendaftar',[5,10,17,12,32,18,28,18,16,22,12,13,26,18]);add(B,'Belum Mendaftar',[5,12,36,20]);add(C,'Rekap Kecamatan',[22,10,18,18,15,17]);
+    XLSX.writeFile(wb,'pendaftar-rdm-'+new Date().toISOString().slice(0,10)+'.xlsx');
+    toast('Excel diekspor: '+reg.length+' pendaftar',0);
+  }catch(x){toast('Gagal ekspor Excel: '+(x.message||x))}
+}
+
+function printDoc(id){
+  const j=D.jadwal.find(x=>x[0]===id),p=D.pend.filter(r=>r[8]===id).sort((a,b)=>a[2].localeCompare(b[2]));
+  if(!p.length)return toast('Belum ada peserta di sesi ini');
+  const hari=new Date(j[2]+'T00:00').toLocaleDateString('id-ID',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
+  const inf=(l,v)=>`<tr><td style="width:120px">${l}</td><td>: ${e(v)}</td></tr>`;
+  $('#doc').className='fixed inset-0 z-40 overflow-auto bg-slate-700/80 p-4';
+  $('#doc').innerHTML=`<div class="np mx-auto mb-3 flex justify-end gap-2" style="width:210mm;max-width:100%"><button onclick="window.print()" class="${BTN} !bg-gold-500 !text-navy-900">Cetak / Simpan PDF</button><button data-a="dx" class="${GHOST}">Tutup</button></div>
+  <div id="paper" class="pp bg-white mx-auto shadow-2xl" style="width:210mm;max-width:100%;padding:14mm;color:#0a1830">
+   <div style="text-align:center;border-bottom:3px double #c9a24b;padding-bottom:12px"><div style="font-size:9pt;letter-spacing:.25em;color:#a8832b;font-weight:700">PELATIHAN RDM · JENJANG RA/BA</div><div style="font-size:19pt;font-weight:800;margin-top:4px">DAFTAR HADIR PESERTA</div></div>
+   <table class="info" style="margin:16px 0 14px"><tbody>${inf('Sesi',j[1])}${inf('Hari / Tanggal',hari)}${inf('Waktu',j[3]+' – '+j[4]+' WIB')}${inf('Tempat',j[5])}</tbody></table>
+   <table><colgroup><col style="width:6%"><col style="width:19%"><col style="width:29%"><col style="width:26%"><col style="width:20%"></colgroup><thead><tr><th>NO</th><th>NSM</th><th style="text-align:left">NAMA RA</th><th style="text-align:left">NAMA LENGKAP</th><th>TANDA TANGAN</th></tr></thead><tbody>
+   ${p.map((r,i)=>`<tr><td class="c">${i+1}</td><td class="m">${e(r[2])}</td><td>${e(r[3])}</td><td>${e(r[5])}</td><td class="sg"><span style="display:block;padding-left:${i%2?70:0}px">${i+1}.</span></td></tr>`).join('')}</tbody></table>
+   <div style="margin-top:26px;display:flex;justify-content:space-between;align-items:flex-end;page-break-inside:avoid;font-size:11pt"><div>Jumlah peserta: <b>${p.length}</b> orang</div>
+   <div style="text-align:center;width:230px">Panitia Penyelenggara<div style="height:66px"></div><div style="border-top:1px solid #0a1830;padding-top:3px">(................................)</div></div></div></div>`;
+}
+function sched(){
+  const js=[...D.jadwal].sort((a,b)=>(a[2]+a[3]).localeCompare(b[2]+b[3])),sisa=j=>+j[6]-D.pend.filter(r=>r[8]===j[0]).length;
+  const g={};D.pend.forEach(r=>{(g[r[4]]=g[r[4]]||[0,0])[0]++;if(!r[8])g[r[4]][1]++});
+  const card='bg-white rounded-3xl border border-slate-100 shadow-sm p-5';
+  if(!js.length)return $('#pane').innerHTML=`<div class="${card} text-center text-slate-500">Belum ada sesi. Buat sesi (tanggal, jam, tempat) di tab <b>Jadwal</b> terlebih dahulu.</div>`;
+  $('#pane').innerHTML=`<div class="grid lg:grid-cols-3 gap-4"><div class="${card} lg:col-span-2"><h2 class="text-lg font-bold">Jadwalkan per kecamatan</h2>
+  <p class="text-sm text-slate-500 mb-3">Semua peserta yang belum dijadwalkan di kecamatan tersebut langsung masuk ke sesi pilihan.</p>
+  <div class="overflow-x-auto"><table class="w-full text-sm"><thead class="text-[11px] font-semibold uppercase tracking-wide text-slate-500 text-left bg-slate-50"><tr><th class="py-2">Kecamatan</th><th>Daftar</th><th>Belum</th><th>Sesi</th><th></th></tr></thead><tbody>
+  ${Object.keys(g).sort().map(k=>`<tr class="border-t border-slate-100"><td class="py-2 font-medium">${e(k)}</td><td>${g[k][0]}</td><td>${g[k][1]}</td><td>${g[k][1]?`<select data-kec="${e(k)}" class="${CT} !w-auto"><option value="">Pilih…</option>${js.map(j=>`<option value="${e(j[0])}">${e(sesiLbl(j))} (sisa ${sisa(j)})</option>`).join('')}</select>`:'<span class="text-emerald-600 text-xs">Selesai</span>'}</td><td class="text-right">${g[k][1]?`<button data-a="ak" data-kec="${e(k)}" class="${BTN} h-9 !py-0">Jadwalkan</button>`:''}</td></tr>`).join('')||'<tr><td colspan="5" class="py-6 text-center text-slate-400">Belum ada pendaftar</td></tr>'}</tbody></table></div></div>
+  <div class="${card}"><h2 class="text-lg font-bold">Isi otomatis</h2><p class="text-sm text-slate-500 mb-3">Semua yang belum dijadwalkan diurutkan per kecamatan, lalu mengisi sesi terpilih sampai kapasitas penuh.</p>
+  <div class="space-y-2 mb-4">${js.map(j=>`<label class="flex items-start gap-2 text-sm"><input type="checkbox" name="as" value="${e(j[0])}" checked class="mt-1 accent-navy-700"><span>${e(sesiLbl(j))}<span class="block text-xs text-slate-400">sisa ${sisa(j)} dari ${e(j[6])}</span></span></label>`).join('')}</div>
+  <button data-a="auto" class="${BTN} w-full !bg-gold-500 !text-navy-900 hover:!bg-gold-600">Jalankan</button></div></div>`;
+}
+function jadwal(){
+  const js=[...D.jadwal].sort((a,b)=>(a[2]+a[3]).localeCompare(b[2]+b[3]));
+  const L=(l,i)=>`<div><label class="text-xs font-medium text-slate-500">${l}</label>${i}</div>`;
+  $('#pane').innerHTML=`<form id="sf" novalidate class="bg-white rounded-3xl border border-slate-100 shadow-sm p-5 mb-5 grid grid-cols-2 md:grid-cols-6 gap-3 items-end">
+   <div class="col-span-2">${L('Nama sesi',`<input name="nama" class="${CT} mt-1" placeholder="Sesi 1" required>`)}</div>
+   ${L('Tanggal',`<input name="tgl" type="date" class="${CT} mt-1" required>`)}${L('Mulai',`<input name="mulai" type="time" class="${CT} mt-1" required>`)}${L('Selesai',`<input name="selesai" type="time" class="${CT} mt-1" required>`)}${L('Kapasitas',`<input name="kap" type="number" min="1" class="${CT} mt-1" required>`)}
+   <div class="col-span-2 md:col-span-5">${L('Tempat',`<input name="tempat" class="${CT} mt-1" placeholder="Lokasi pelatihan" required>`)}</div><button class="${BTN} h-10 !py-0">Tambah sesi</button></form>
+   <div class="grid md:grid-cols-2 gap-4">${js.map(j=>{const p=D.pend.filter(r=>r[8]===j[0]);const pc=Math.min(100,p.length/+j[6]*100);
+   return `<div class="bg-white rounded-3xl border border-slate-100 shadow-sm p-5"><div class="flex justify-between gap-2"><div><div class="font-semibold">${e(j[1])}</div>
+   <div class="text-sm text-slate-500">${e(tgl(j[2]))} · ${e(j[3])}–${e(j[4])}</div><div class="text-sm text-slate-500">Tempat: ${e(j[5])}</div></div>
+   <div class="flex gap-0.5 self-start">${ib('wa','Kirim WhatsApp ke semua peserta sesi',IBW,'data-a="was" data-id="'+e(j[0])+'"')}${ib('print','Cetak daftar hadir',IBN,'data-a="pr" data-id="'+e(j[0])+'"')}${ib('trash','Hapus sesi',IBD,'data-a="ds" data-id="'+e(j[0])+'"')}</div></div>
+   <div class="mt-3 h-1.5 rounded-full bg-slate-100"><div class="h-full rounded-full ${pc>=100?'bg-rose-500':'bg-gold-500'}" style="width:${pc}%"></div></div>
+   <div class="mt-1 text-xs text-slate-500">${p.length} / ${e(j[6])} peserta</div>
+   <ul class="mt-3 divide-y divide-slate-100 text-sm">${p.map(r=>`<li class="py-1.5 flex justify-between gap-2"><span>${e(r[3])}<span class="block text-xs text-slate-400">${e(r[5])} · ${e(r[7])}</span></span><span class="flex gap-0.5"><a target="_blank" rel="noopener" href="${e(waLink(r,j))}" title="Kirim WhatsApp" aria-label="Kirim WhatsApp" class="w-8 h-8 inline-grid place-items-center rounded-lg transition ${IBW}">${ic('wa')}</a>${ib('x','Lepas dari sesi',IBD,'data-a="un" data-k="'+e(r[0])+'"')}</span></li>`).join('')||'<li class="py-2 text-slate-300">Belum ada peserta</li>'}</ul></div>`}).join('')||'<p class="text-slate-400 text-sm">Belum ada sesi. Tambahkan sesi di atas, bisa lebih dari satu hari.</p>'}</div>`;
+  $('#sf').onsubmit=async ev=>{ev.preventDefault();if(bad(ev.target))return;const f=Object.fromEntries(new FormData(ev.target));if(await act('saveSesi',f))toast('Sesi ditambahkan',0)};
+}
+
+document.addEventListener('change',ev=>{const t=ev.target;
+  if(t.dataset.k){t.checked?F.pick.add(t.dataset.k):F.pick.delete(t.dataset.k);draw()}
+  if(t.dataset.a==='all'){view().forEach(x=>x.r&&(t.checked?F.pick.add(x.r[0]):F.pick.delete(x.r[0])));draw()}});
+document.addEventListener('input',ev=>{if(ev.target.id==='wt'&&WA)WA.tpl=ev.target.value});
+document.addEventListener('keydown',ev=>{if(ev.key==='Escape')closeDlg()});
+document.addEventListener('click',async ev=>{if(ev.target.id==='dlg')closeDlg();
+  const tr=ev.target.closest('tr[data-rk]');if(tr&&!ev.target.closest('button,a,input,select,label')){const k=tr.dataset.rk;F.pick.has(k)?F.pick.delete(k):F.pick.add(k);draw();return}
+  const b=ev.target.closest('[data-a]');if(!b)return;const a=b.dataset.a;
+  if(a==='dx')$('#doc').className='hidden';
+  if(a==='xls')exportXls();
+  if(a==='pall'){view().forEach(x=>x.r&&F.pick.add(x.r[0]));draw()}
+  if(a==='pclr'){F.pick.clear();draw()}
+  if(a==='pr')printDoc(b.dataset.id);
+  if(a==='pg'){F.page=+b.dataset.v;draw()}
+  if(a==='ak'||a==='auto'){const k=b.dataset.kec;let o;
+    if(a==='ak'){const v=[...document.querySelectorAll('select[data-kec]')].find(x=>x.dataset.kec===k).value;if(!v)return toast('Pilih sesi dulu');o={kecs:[k],sesi:[v]}}
+    else{o={kecs:[],sesi:[...document.querySelectorAll('input[name=as]:checked')].map(x=>x.value)};if(!o.sesi.length)return toast('Centang minimal satu sesi')}
+    const x=await act('autoAssign',o);if(x){const r=x.r;toast(r.done+' peserta dijadwalkan'+(r.left?', '+r.left+' belum tertampung (kapasitas penuh)':''),r.left?1:0)}}
+  if(a==='axa'){AX.rows.push({nama:'',jabatan:'',hp:''});axRender(1)}
+  if(a==='axd'){AX.rows.splice(+b.dataset.i,1);axRender()}
+  if(a==='tab'){tab=b.dataset.v;dash()}
+  if(a==='out'){T='';try{sessionStorage.removeItem('tk')}catch(_){}loginView()}
+  if(a==='asg'){const s=$('#ss').value;if(!s)return toast('Pilih sesi dulu');if(!F.pick.size)return toast('Centang peserta dulu');
+    if(await act('assign',[...F.pick],s==='-'?'':s)){F.pick.clear();toast('Jadwal diperbarui',0)}}
+  if(a==='dd'&&await ask('Hapus pendaftaran?','RA tersebut dapat mendaftar ulang.')){F.pick.delete(b.dataset.k);if(await act('delDaftar',b.dataset.k))toast('Pendaftaran dihapus',0)}
+  if(a==='ds'&&await ask('Hapus sesi?','Peserta di dalamnya kembali berstatus belum dijadwalkan.')){if(await act('delSesi',b.dataset.id))toast('Sesi dihapus',0)}
+  if(a==='wam'){if(!F.pick.size)return toast('Centang peserta dulu');waOpen([...F.pick])}
+  if(a==='was')waOpen(D.pend.filter(r=>r[8]===b.dataset.id).map(r=>r[0]));
+  if(a==='dc')closeDlg();
+  if(a==='w1'){const x=WA.it.find(i=>i.r[0]===b.dataset.k);go(waLink(x.r,x.j));WA.sent.add(x.r[0]);waDraw()}
+  if(a==='wn'){const x=WA.it.find(i=>!WA.sent.has(i.r[0]));if(!x)return toast('Semua pesan sudah dikirim',0);go(waLink(x.r,x.j));WA.sent.add(x.r[0]);waDraw()}
+  if(a==='wcp'){copy(WA.it.map(x=>wnum(x.r)).join('\n'));toast('Nomor disalin ('+WA.it.length+')',0)}
+  if(a==='un')act('assign',[b.dataset.k],'');
+  if(a==='csv'){const sm=Object.fromEntries(D.jadwal.map(j=>[j[0],j]));
+    const c=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
+    const t=[['Madrasah','NSM','Kecamatan','Peserta','Jabatan','No HP','Sesi','Tanggal','Tempat']].concat(view().map(({m,r})=>{const s=r&&sm[r[8]];return [m[1],m[0],m[3],r?r[5]:'',r?r[6]:'',r?r[7]:'',s?s[1]:'',s?s[2]:'',s?s[5]:'']})).map(r=>r.map(c).join(',')).join('\n');
+    const l=document.createElement('a');l.href=URL.createObjectURL(new Blob(['\ufeff'+t],{type:'text/csv'}));l.download='rdm.csv';l.click()}
+});
+PAGE==='admin'?(T?load():loginView()):userView();
+})();
+</script></body></html>
